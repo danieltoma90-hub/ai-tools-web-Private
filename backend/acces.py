@@ -35,7 +35,19 @@ MODULE: dict[str, str] = {
     "scenarii": "Scenarii",
     "scop-core": "Scop CORE",
     "training": "Training",
+    "asistent-minuta": "Asistent Minută",
 }
+# Modulele în probă (pre-alpha / alpha): le văd doar administratorii, chiar dacă grupul are „*”.
+# Se deschid fără deploy, din Render → Environment: MODULE_PENTRU_TOTI=asistent-minuta.
+MODULE_DOAR_ADMIN: frozenset[str] = frozenset({"asistent-minuta"})
+
+
+def doar_admin() -> set[str]:
+    """Modulele încă rezervate administratorilor, după ce scade ce a deschis `MODULE_PENTRU_TOTI`."""
+    deschise = {m.strip() for m in os.environ.get("MODULE_PENTRU_TOTI", "").split(",") if m.strip()}
+    return set(MODULE_DOAR_ADMIN) - deschise
+
+
 # folderul din Storage → modulul de care ține (contextele de proiect țin de Minută)
 TOOL_MODUL: dict[str, str] = {**{m: m for m in MODULE}, "context": "minuta"}
 
@@ -236,7 +248,8 @@ def module_permise(email: str, cfg: dict | None = None) -> list[str]:
     if email.lower() in admin_emails():
         return list(MODULE)
     module = grup_al(email, cfg)["module"]
-    return list(MODULE) if "*" in module else [m for m in MODULE if m in module]
+    rezervate = doar_admin()
+    return [m for m in MODULE if m not in rezervate and ("*" in module or m in module)]
 
 
 def are_acces(email: str, modul: str, cfg: dict | None = None) -> bool:

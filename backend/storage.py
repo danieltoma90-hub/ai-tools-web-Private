@@ -14,7 +14,7 @@ BUCKET = "documents"
 # "context" tine fisierele de Context Proiect reutilizabile — nu sunt documente
 # generate, dar traiesc in acelasi bucket ca sa mosteneasca gratuit listarea,
 # semnarea si stergerea cu verificare de proprietar.
-ALLOWED_TOOLS = {"minuta", "mockup", "scenarii", "context", "training", "scop-core"}
+ALLOWED_TOOLS = {"minuta", "mockup", "scenarii", "context", "training", "scop-core", "asistent-minuta"}
 UPLOADS_BUCKET = "uploads"
 UPLOAD_TOOLS_EXT = {
     "scenarii": {".docx"},

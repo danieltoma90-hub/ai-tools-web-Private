@@ -1,0 +1,293 @@
+# -*- coding: utf-8 -*-
+"""Drumul complet al Asistentului de minută, prin rute: partener → ședință → live → încheiere →
+minută → ștergere. Storage, Soniox și Claude sunt simulați; niciun apel nu pleacă în rețea."""
+import json
+from pathlib import Path
+
+import pytest
+
+import claude
+import jobs
+from asistent import ai, depozit, soniox
+from asistent import minuta as gen_minuta
+from asistent import sesiune as ses
+from auth import verify_token
+from main import app
+
+EMAIL = "daniel.toma@totalsoft.ro"
+P = "/api/asistent-minuta"
+
+
+@pytest.fixture
+def depozit_memorie(monkeypatch):
+    store: dict[str, bytes] = {}
+
+    def listeaza(dosar):
+        pref = dosar.rstrip("/") + "/"
+        nume = {k[len(pref):].split("/")[0] for k in store if k.startswith(pref)}
+        return [{"name": n, "id": "x" if (pref + n) in store else None,
+                 "metadata": {"size": len(store[pref + n])} if (pref + n) in store else None} for n in sorted(nume)]
+
+    monkeypatch.setattr(depozit, "citeste_bytes", lambda cale: store.get(cale))
+    monkeypatch.setattr(depozit, "scrie_bytes", lambda cale, date, ct="": store.__setitem__(cale, bytes(date)))
+    monkeypatch.setattr(depozit, "listeaza", listeaza)
+    monkeypatch.setattr(depozit, "sterge", lambda cai: [store.pop(c, None) for c in cai])
+    monkeypatch.setattr(depozit, "url_incarcare", lambda cale: {"cale": cale, "signed_url": f"https://up/{cale}", "token": "t"})
+    monkeypatch.setattr(depozit, "url_descarcare", lambda cale, expira_s=3600: f"https://dl/{cale}")
+    monkeypatch.setattr(ses, "_sesiuni", {})
+    monkeypatch.setattr(ses, "_segmente", {})
+    monkeypatch.setattr(ses, "_rt", {})
+    monkeypatch.setattr(ses, "SALVARE_LA_S", 0)
+    return store
+
+
+@pytest.fixture
+def claude_simulat(monkeypatch):
+    cereri = []
+
+    async def raspunde(intrebare, **kw):
+        cereri.append({"intrebare": intrebare, **kw})
+        schema = kw.get("schema")
+        if schema is ai.SCHEMA_SCANARE:
+            text = json.dumps({
+                "carduri": [{"tip": "legatura_azi", "titlu": "Aprobarea revine la buget",
+                             "text": "La 00:00:05 s-a spus că bugetul e aprobat de director.",
+                             "trimiteri": [{"tip": "ora", "eticheta": "bugetul", "ora": "00:00:05"}],
+                             "intrebare": "Who approves above the budget?", "minuta_tip": "", "incredere": 0.8},
+                            {"tip": "clarificare", "titlu": "Slab", "text": "x", "trimiteri": [],
+                             "intrebare": "", "minuta_tip": "", "incredere": 0.3}],
+                "prezentari": [{"cod": "V2", "nume": "Ahmet Yılmaz", "ora": "00:00:10",
+                                "citat": "Ben Ahmet Yılmaz, satın alma müdürüyüm."}],
+                "subiect": {"tip": "niciunul", "subiect_id": "", "titlu": "", "motiv": ""},
+                "intrebari_manual": [],
+            })
+        elif schema is ai.SCHEMA_SENS:
+            text = json.dumps({"locuri": [{"ora": "00:00:20", "auzit": "kapax", "propunere": "CAPEX",
+                                           "motiv": "termen financiar"}]})
+        else:
+            text = "Bugetul a fost aprobat [00:00:05]."
+        return claude.Raspuns(text, "end_turn")
+
+    monkeypatch.setattr(claude, "raspunde", raspunde)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    return cereri
+
+
+@pytest.fixture
+def utilizator():
+    app.dependency_overrides[verify_token] = lambda: {"id": "u1", "email": EMAIL}
+    yield
+    app.dependency_overrides.clear()
+
+
+def _seg(n, v, start, text):
+    return {"n": n, "v": v, "start": start, "end": start + 4000, "limba": "tr", "text": text, "sursa": "online"}
+
+
+LUNG = " ".join(["satın alma onayı bütçe limiti depo transfer"] * 30)
+
+
+async def _sesiune_live(client):
+    p = (await client.post(f"{P}/parteneri", json={"nume": "Örnek Gıda", "tara": "TR"})).json()
+    assert p["id"] == "ornek-gida"
+    s = (await client.post(f"{P}/sesiuni", json={"partener_id": p["id"], "subiect": "Fluxul de aprobare"})).json()
+    sid = s["id"]
+    r = await client.patch(f"{P}/sesiuni/{sid}", json={"agenda": ["Fluxul de aprobare", "Depozite"],
+                                                      "setari": {"limba_start": "tr", "traducere": "ro"}})
+    assert [t["titlu"] for t in r.json()["agenda"]] == ["Fluxul de aprobare", "Depozite"]
+    refuz = await client.post(f"{P}/sesiuni/{sid}/porneste", json={"sursa": "live", "acord": False})
+    assert refuz.status_code == 422  # fără gestul de acord, înregistrarea nu pornește
+    s = (await client.post(f"{P}/sesiuni/{sid}/porneste", json={"sursa": "live", "acord": True})).json()
+    assert s["stare"] == "live" and s["acord"]["ora"]
+    assert s["agenda"][0]["stare"] == "curent"
+    return sid
+
+
+async def test_drumul_live_scanare_si_resincronizare(client, utilizator, depozit_memorie, claude_simulat):
+    sid = await _sesiune_live(client)
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(1, "V1", 1000, "Bugün onay akışını konuşacağız."),
+                     _seg(2, "V2", 6000, "Ben Ahmet Yılmaz, satın alma müdürüyüm.")],
+        "evenimente": [], "ver": 0, "timp_ms": 10000})).json()
+    assert r["ack"] == 2 and r["carduri"] == []
+
+    # o frază lipsă (n=4 fără 3) oprește lotul: serverul cere de la 3
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(4, "V1", 20000, "x")], "ver": r["ver"], "timp_ms": 25000})).json()
+    assert r["ack"] == 2
+
+    # destule cuvinte și 90 s → scanarea pornește în fundal
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(2, "V2", 6000, "dublură"), _seg(3, "V1", 20000, LUNG), _seg(4, "V2", 95000, "evet")],
+        "ver": r["ver"], "timp_ms": 100000})).json()
+    assert r["ack"] == 4
+    s = ses._sesiuni[sid]
+    await ses.runtime(s)["scan"]
+    carduri, vorbitori = list(r["carduri"]), r["vorbitori"]
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={"ver": r["ver"], "timp_ms": 101000})).json()
+    carduri += r["carduri"]
+    vorbitori = r["vorbitori"] or vorbitori
+    titluri = [c["titlu"] for c in carduri]
+    assert "Aprobarea revine la buget" in titluri and "Slab" not in titluri  # pragul de încredere
+    assert any(c["tip"] == "cine_vorbeste" for c in carduri)
+    v2 = next(v for v in vorbitori if v["cod"] == "V2")
+    assert v2["sugestie"]["nume"] == "Ahmet Yılmaz" and v2["nume"] == ""  # propunere, nu nume ghicit
+    # cererea pleacă cu contextul și transcrierea în blocuri cu cache, pe modelul ales
+    cerere = claude_simulat[0]
+    assert cerere["model_ales"] == "claude-opus-5-5" and cerere["efort"] == "low"
+    assert cerere["blocuri"][0]["cache_control"] == {"type": "ephemeral"}
+    assert "V1 (tr): Bugün onay" in cerere["blocuri"][-1]["text"]
+
+    # evenimente: nume confirmat, trecere de subiect, moment marcat
+    agenda = s["agenda"]
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={"ver": r["ver"], "timp_ms": 102000, "evenimente": [
+        {"id": "e1", "tip": "nume", "cod": "V2", "nume": "Ahmet Yılmaz", "cum": "s-a prezentat la 00:00:10"},
+        {"id": "e2", "tip": "subiect", "subiect": agenda[1]["id"], "ms": 101000},
+        {"id": "e3", "tip": "moment", "ms": 101500, "nota": "cifra de buget"},
+        {"id": "e3", "tip": "moment", "ms": 101500, "nota": "cifra de buget"},  # același id: o dată
+    ]})).json()
+    assert [t["stare"] for t in r["agenda"]] == ["discutat", "curent"]
+    assert len(s["momente"]) == 1
+    assert ses.nume_coduri(s) == {"V2": "Ahmet Yılmaz"}
+
+    # serverul „repornește”: ședința se reîncarcă din Storage, iar pagina continuă de la ack
+    await ses.salveaza(s, fortat=True)
+    ses._sesiuni.clear(), ses._segmente.clear(), ses._rt.clear()
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(5, "V1", 110000, "devam")], "ver": 0, "timp_ms": 115000})).json()
+    assert r["ack"] == 5
+
+
+async def test_scanare_eroare_nu_opreste_sedinta(client, utilizator, depozit_memorie, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+
+    async def pica(*a, **k):
+        raise RuntimeError("credit epuizat")
+
+    monkeypatch.setattr(claude, "raspunde", pica)
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(1, "V1", 1000, LUNG)], "ver": 0, "timp_ms": 95000})
+    await ses.runtime(ses._sesiuni[sid])["scan"]
+    r = await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(2, "V1", 96000, "devam")], "ver": 0, "timp_ms": 97000})
+    assert r.status_code == 200 and r.json()["ack"] == 2
+    assert "credit epuizat" in r.json()["scanare"]["eroare"]
+
+
+async def test_limita_de_cost_opreste_scanarea(client, utilizator, depozit_memorie, claude_simulat):
+    sid = await _sesiune_live(client)
+    s = ses._sesiuni[sid]
+    s["setari"]["limita_usd"] = 1.0
+    s["cost"]["claude_usd"] = 1.5
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [_seg(1, "V1", 1000, LUNG)], "timp_ms": 95000})
+    assert ses.runtime(s).get("scan") is None
+    assert claude_simulat == []
+
+
+async def test_incheierea_transcrierea_finala_si_minuta(client, utilizator, depozit_memorie, claude_simulat, monkeypatch):
+    monkeypatch.setenv("SONIOX_API_KEY", "k")
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [
+        _seg(1, "V1", 0, "Bugün onay akışını konuşacağız."), _seg(2, "V2", 5000, "Bütçe onaylandı.")],
+        "timp_ms": 9000, "evenimente": [{"id": "n1", "tip": "nume", "cod": "V1", "nume": "Daniel Toma", "cum": "tu"}]})
+    semnat = (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", json={"r": 1, "parte": 0, "bytes": 3})).json()
+    depozit_memorie[semnat["cale"]] = b"abc"
+
+    async def transcrie(url, config, ref="", la_pas=None):
+        assert url.endswith("/audio/r1.webm")
+        return ([{"text": "Bugün", "start_ms": 100, "end_ms": 600, "speaker": "1", "language": "tr", "confidence": 0.9},
+                 {"text": " onay", "start_ms": 600, "end_ms": 900, "speaker": "1", "language": "tr", "confidence": 0.3},
+                 {"text": "Bütçe", "start_ms": 5100, "end_ms": 5600, "speaker": "2", "language": "tr", "confidence": 0.9}],
+                9000)
+
+    monkeypatch.setattr(soniox, "transcrie_complet", transcrie)
+    r = (await client.post(f"{P}/sesiuni/{sid}/incheie")).json()
+    j = jobs.get_job(r["job_id"])
+    assert j["status"] == "done", j
+    final = j["final"]
+    assert final["sursa"] == "soniox"
+    assert [x["v"] for x in final["segmente"]] == ["V1", "V2"]  # etichetele finale legate de coduri
+    assert any(x["tip"] == "motor" for x in final["de_verificat"])
+    assert any(x["tip"] == "sens" and "CAPEX" in x["text"] for x in final["de_verificat"])
+    s = ses._sesiuni[sid]
+    assert s["stare"] == "finala" and s["cost"]["soniox_asincron_s"] == 9.0
+    assert f"{depozit.cale_sesiune(EMAIL, sid)}/audio/r1.webm" in depozit_memorie  # bucățile reunite
+
+    async def genereaza(s_, text, **kw):
+        assert "[00:00:00] Daniel Toma: Bugün onay" in text
+        cale = Path(depozit_memorie and __import__("tempfile").mktemp(suffix=".docx"))
+        cale.write_bytes(b"docx")
+        return cale, "<html></html>"
+
+    monkeypatch.setattr(gen_minuta, "genereaza", genereaza)
+    monkeypatch.setattr(jobs, "livreaza", lambda job_id, cale, tool, filename: (f"{tool}/x/{filename}", "ZG9jeA=="))
+    r = (await client.post(f"{P}/sesiuni/{sid}/minuta", json={"limba": "ro"})).json()
+    j = jobs.get_job(r["job_id"])
+    assert j["status"] == "done", j
+    assert j["filename"].startswith("Minuta_Asistent_rnek_G") or j["filename"].startswith("Minuta_Asistent_")
+    assert len(ses._sesiuni[sid]["minute"]) == 1
+
+    monkeypatch.setattr("storage.delete_file", lambda cale: None)
+    r = await client.delete(f"{P}/sesiuni/{sid}")
+    assert r.json()["sters"] is True
+    assert not [k for k in depozit_memorie if f"/s/{sid}/" in k]
+
+
+VTT = """WEBVTT
+
+00:00:01.000 --> 00:00:04.000
+<v Dirim>Bugün onay akışını konuşacağız.</v>
+
+00:00:04.500 --> 00:00:07.000
+<v Daniel Toma>Let us start with the approval flow.</v>
+"""
+
+
+async def test_inregistrare_vtt_redata_si_incheiata(client, utilizator, depozit_memorie, claude_simulat):
+    p = (await client.post(f"{P}/parteneri", json={"nume": "VEDAŞ"})).json()
+    sid = (await client.post(f"{P}/sesiuni", json={"partener_id": p["id"]})).json()["id"]
+    semnat = (await client.post(f"{P}/sesiuni/{sid}/inregistrare/semnat",
+                                json={"filename": "teams.vtt", "tip": "vtt"})).json()
+    depozit_memorie[semnat["cale"]] = VTT.encode()
+    r = (await client.post(f"{P}/sesiuni/{sid}/inregistrare", json={"tip": "vtt"})).json()
+    j = jobs.get_job(r["job_id"])
+    assert j["status"] == "done", j
+    s = j["sesiune"]
+    assert s["stare"] == "transcrisa" and s["sursa"] == "vtt"
+    assert {v["cod"]: v["nume"] for v in s["vorbitori_lista"]} == {"V1": "Dirim", "V2": "Daniel Toma"}
+    r = (await client.post(f"{P}/sesiuni/{sid}/incheie")).json()
+    j = jobs.get_job(r["job_id"])
+    assert j["status"] == "done", j
+    assert j["final"]["sursa"] == "vtt" and len(j["final"]["segmente"]) == 2
+
+
+async def test_inregistrare_prea_mare_refuzata(client, utilizator, depozit_memorie):
+    p = (await client.post(f"{P}/parteneri", json={"nume": "X"})).json()
+    sid = (await client.post(f"{P}/sesiuni", json={"partener_id": p["id"]})).json()["id"]
+    r = await client.post(f"{P}/sesiuni/{sid}/inregistrare/semnat",
+                          json={"filename": "a.webm", "bytes": 60_000_000, "tip": "audio"})
+    assert r.status_code == 413
+
+
+async def test_alta_persoana_nu_vede_sedinta(client, depozit_memorie):
+    app.dependency_overrides[verify_token] = lambda: {"id": "u1", "email": EMAIL}
+    p = (await client.post(f"{P}/parteneri", json={"nume": "Y"})).json()
+    sid = (await client.post(f"{P}/sesiuni", json={"partener_id": p["id"]})).json()["id"]
+    app.dependency_overrides[verify_token] = lambda: {"id": "u2", "email": "alt@totalsoft.ro"}
+    try:
+        assert (await client.get(f"{P}/sesiuni/{sid}")).status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
+async def test_corectura_se_noteaza_pe_limba(client, utilizator, depozit_memorie, claude_simulat):
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [_seg(1, "V1", 0, "kapax bütçesi onaylandı")],
+                                                       "timp_ms": 5000})
+    j = jobs.get_job((await client.post(f"{P}/sesiuni/{sid}/incheie")).json()["job_id"])
+    assert j["status"] == "done", j
+    r = (await client.patch(f"{P}/sesiuni/{sid}/final", json={
+        "corectura": {"n": 1, "inainte": "kapax", "dupa": "CAPEX"}})).json()
+    assert r["final_date"]["segmente"][0]["text"].startswith("CAPEX bütçesi")
+    assert r["rata_corecturi"]["tr"]["corectate"] == 1

@@ -17,6 +17,20 @@ const TOOLS = [
     desc: "Transcript Teams (.vtt / .docx) → minută F.05 formatată, cu pași următori.",
   },
   {
+    href: "/asistent-minuta",
+    tool: "asistent-minuta",
+    icon: "🎙️",
+    title: "Asistent Minută 1.2",
+    desc: "Ascultă ședința, o transcrie și o traduce live (TR/EN/RO), leagă ce se spune de discuțiile anterioare și scrie minuta. (alpha)",
+  },
+  {
+    href: "/asistent-minuta/prototip",
+    tool: "asistent-minuta",
+    icon: "🧩",
+    title: "Asistent Minută 1.0",
+    desc: "Prototipul aprobat pe 13.11 (mockup v6), păstrat ca reper; datele sunt exemple. (pre-alpha)",
+  },
+  {
     href: "/mockup",
     tool: "mockup",
     icon: "🎨",
@@ -52,6 +66,7 @@ const TOOL_ICONS: Record<string, string> = {
   scenarii: "🧪",
   "scop-core": "📄",
   training: "🎓",
+  "asistent-minuta": "🎙️",
 };
 
 function formatDate(iso: string) {
@@ -148,7 +163,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
         {TOOLS.filter((t) => !!eroareAcces || poateFolosi(acces, t.tool)).map((t) => (
           <div
-            key={t.tool}
+            key={t.href}
             className="bg-white rounded-xl border border-[#e2e5f0] p-4"
           >
             <span className="inline-block bg-[#18257f] text-white rounded-lg px-3 py-1.5 text-[13px] font-bold mb-2">

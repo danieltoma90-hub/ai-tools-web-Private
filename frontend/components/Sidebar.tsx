@@ -8,6 +8,8 @@ import { poateFolosi, useAcces } from "@/lib/acces";
 const items: { href: string; icon: string; label: string; modul?: string }[] = [
   { href: "/dashboard", icon: "🏠", label: "Acasă" },
   { href: "/minuta", icon: "📝", label: "Minută", modul: "minuta" },
+  { href: "/asistent-minuta", icon: "🎙️", label: "Asistent Minută 1.2", modul: "asistent-minuta" },
+  { href: "/asistent-minuta/prototip", icon: "🧩", label: "Asistent Minută 1.0", modul: "asistent-minuta" },
   { href: "/mockup", icon: "🎨", label: "Mockup", modul: "mockup" },
   { href: "/scenarii", icon: "🧪", label: "Scenarii", modul: "scenarii" },
   { href: "/scop-core", icon: "📄", label: "Scop CORE", modul: "scop-core" },

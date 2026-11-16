@@ -1,0 +1,175 @@
+// Apelurile Asistentului de minută spre backend, prin proxy-ul Vercel (cereri scurte).
+import { pollJob, type JobStatus } from "@/lib/poll";
+import type {
+  Comparatie,
+  DocContext,
+  Eveniment,
+  Final,
+  Fisa,
+  ItemMinuta,
+  Partener,
+  RaspunsLive,
+  RezumatSesiune,
+  Segment,
+  Sesiune,
+  Setari,
+  StareServicii,
+  SubiectAgenda,
+} from "./tipuri";
+
+const B = "/api/proxy/asistent-minuta";
+
+async function cere<T>(cale: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${B}${cale}`, init);
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined") {
+      const corp = await res.text().catch(() => "");
+      const motiv = corp.includes("dezactivat") ? "dezactivat" : "session_expired";
+      window.location.href = `/login?error=${motiv}`;
+      throw new Error("Sesiune expirată — te reautentifici.");
+    }
+    let detaliu = `Eroare server (${res.status})`;
+    try {
+      const text = await res.text();
+      try {
+        const d = JSON.parse(text);
+        detaliu = (typeof d.detail === "string" ? d.detail : null) ?? d.message ?? text ?? detaliu;
+      } catch {
+        detaliu = text || detaliu;
+      }
+    } catch {
+      // corp necitibil
+    }
+    throw new Error(detaliu);
+  }
+  return (await res.json()) as T;
+}
+
+function json(metoda: string, corp: unknown): RequestInit {
+  return { method: metoda, headers: { "Content-Type": "application/json" }, body: JSON.stringify(corp) };
+}
+
+export type Semnat = { cale: string; signed_url: string; token: string };
+
+/** Urcă un fișier direct în Storage, la URL-ul semnat (fără proxy, fără limita de 4,5 MB). */
+export async function urca(semnat: Semnat, corp: Blob, tip?: string): Promise<void> {
+  const res = await fetch(semnat.signed_url, {
+    method: "PUT",
+    headers: { "Content-Type": tip || corp.type || "application/octet-stream" },
+    body: corp,
+  });
+  if (!res.ok) throw new Error(`Încărcarea în storage a eșuat (cod ${res.status}). Reîncearcă.`);
+}
+
+export async function asteaptaJob<T extends JobStatus>(
+  jobId: string,
+  onStep?: (pas: string) => void,
+  anulat: () => boolean = () => false
+): Promise<T> {
+  const rezultat = await pollJob<T>(() => cere<T>(`/job/${jobId}`), {
+    cancelled: anulat,
+    onStep,
+    intervalMs: 2500,
+    maxFailures: 6,
+  });
+  if (!rezultat) throw new Error("Anulat");
+  return rezultat;
+}
+
+type Job = { job_id: string };
+
+export const api = {
+  stare: () => cere<StareServicii>("/stare"),
+  catalog: () =>
+    cere<{ verticale: { cheie: string; nume: string }[]; intrebari_rapide: string[] }>("/catalog"),
+
+  parteneri: () => cere<Partener[]>("/parteneri"),
+  adaugaPartener: (nume: string, tara: string, domeniu: string) =>
+    cere<Partener>("/parteneri", json("POST", { nume, tara, domeniu })),
+  fisa: (pid: string) => cere<{ fisa: Fisa | null; veche: boolean }>(`/parteneri/${pid}/fisa`),
+  genereazaFisa: (pid: string, model: string) => cere<Job>(`/parteneri/${pid}/fisa`, json("POST", { model })),
+  calibrare: (corp: {
+    partener_id: string;
+    domeniu: string;
+    subiect: string;
+    context_titluri: string[];
+    model: string;
+  }) => cere<Job>("/calibrare", json("POST", corp)),
+
+  sesiuni: () =>
+    cere<{ sesiuni: RezumatSesiune[]; parteneri: Partener[]; audio_total_bytes: number }>("/sesiuni"),
+  sesiuneNoua: (partener_id: string, subiect: string, din_sesiune = "") =>
+    cere<Sesiune>("/sesiuni", json("POST", { partener_id, subiect, din_sesiune })),
+  sesiune: (sid: string) => cere<Sesiune>(`/sesiuni/${sid}`),
+  modifica: (
+    sid: string,
+    corp: { subiect?: string; setari?: Partial<Setari>; agenda?: (string | Partial<SubiectAgenda>)[]; context?: DocContext[] }
+  ) => cere<Sesiune>(`/sesiuni/${sid}`, json("PATCH", corp)),
+  sterge: (sid: string) => cere<{ sters: boolean }>(`/sesiuni/${sid}`, { method: "DELETE" }),
+
+  cautaContext: (sid: string, q = "") =>
+    cere<{ rezultate: (DocContext & { scor: number })[] }>(`/sesiuni/${sid}/context/cauta?q=${encodeURIComponent(q)}`),
+  semneazaContext: (sid: string, filename: string, bytes: number) =>
+    cere<Semnat>(`/sesiuni/${sid}/context/semnat`, json("POST", { filename, bytes })),
+
+  porneste: (sid: string, sursa: string, acord: boolean) =>
+    cere<Sesiune>(`/sesiuni/${sid}/porneste`, json("POST", { sursa, acord })),
+  soniox: (sid: string) =>
+    cere<{ api_key: string; expira: string; ws_url: string; model: string; config: Record<string, unknown> }>(
+      `/sesiuni/${sid}/soniox`,
+      { method: "POST" }
+    ),
+  semneazaAudio: (sid: string, r: number, parte: number, bytes: number, start_ms: number) =>
+    cere<Semnat>(`/sesiuni/${sid}/audio/semnat`, json("POST", { r, parte, bytes, start_ms })),
+  audioUrls: (sid: string, r: number) => cere<{ urls: string[] }>(`/sesiuni/${sid}/audio/${r}`),
+  live: (
+    sid: string,
+    lot: { segmente: Segment[]; evenimente: Eveniment[]; ver: number; timp_ms: number; soniox_s: { live: number; traducere: number } }
+  ) => cere<RaspunsLive>(`/sesiuni/${sid}/live`, json("POST", lot)),
+  intrebare: (sid: string, text: string, cu_manual: boolean) =>
+    cere<{ id: string }>(`/sesiuni/${sid}/intrebare`, json("POST", { text, cu_manual })),
+  incheie: (sid: string) => cere<Job>(`/sesiuni/${sid}/incheie`, { method: "POST" }),
+
+  semneazaInregistrare: (sid: string, filename: string, bytes: number, tip: "audio" | "vtt") =>
+    cere<Semnat>(`/sesiuni/${sid}/inregistrare/semnat`, json("POST", { filename, bytes, tip })),
+  proceseazaInregistrare: (sid: string, tip: "audio" | "vtt", bytes: number) =>
+    cere<Job>(`/sesiuni/${sid}/inregistrare`, json("POST", { tip, bytes })),
+
+  final: (sid: string) => cere<Final>(`/sesiuni/${sid}/final`),
+  modificaFinal: (
+    sid: string,
+    corp: {
+      vorbitori?: Record<string, { nume: string; cum?: string }>;
+      corectura?: { n: number; inainte: string; dupa: string };
+      pentru_minuta?: ItemMinuta[];
+    }
+  ) =>
+    cere<Sesiune & { rata_corecturi: Record<string, { cuvinte: number; corectate: number; rata: number }> }>(
+      `/sesiuni/${sid}/final`,
+      json("PATCH", corp)
+    ),
+  semneazaVttNume: (sid: string, filename: string) =>
+    cere<Semnat>(`/sesiuni/${sid}/vtt-nume/semnat`, json("POST", { filename })),
+  vttNume: (sid: string) =>
+    cere<{ propuneri: Record<string, { nume: string; voturi: number }> }>(`/sesiuni/${sid}/vtt-nume`, { method: "POST" }),
+  minuta: (
+    sid: string,
+    corp: { marcaje: boolean; limba: string; structura: string; detaliu: string; agenda_capitole: boolean }
+  ) => cere<Job>(`/sesiuni/${sid}/minuta`, json("POST", corp)),
+  semneazaCompara: (sid: string, filename: string) =>
+    cere<Semnat>(`/sesiuni/${sid}/compara/semnat`, json("POST", { filename })),
+  compara: (sid: string) => cere<Job>(`/sesiuni/${sid}/compara`, { method: "POST" }),
+
+  semneazaManual: (filename: string, bytes: number) =>
+    cere<Semnat>("/manuale/semnat", json("POST", { filename, bytes })),
+  incarcaManual: (filename: string) => cere<Job>("/manuale", json("POST", { filename })),
+};
+
+export type JobMinuta = JobStatus & {
+  filename?: string;
+  docx_b64?: string;
+  preview_html?: string;
+  storage_path?: string;
+};
+export type JobComparatie = JobStatus & { comparatie?: Comparatie };
+export type JobFinal = JobStatus & { final?: Final; sesiune?: Sesiune };

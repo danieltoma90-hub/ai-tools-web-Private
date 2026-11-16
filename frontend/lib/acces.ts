@@ -9,6 +9,7 @@ export const MODULE_ETICHETE: Record<string, string> = {
   scenarii: "Scenarii",
   "scop-core": "Scop CORE",
   training: "Training",
+  "asistent-minuta": "Asistent Minută",
 };
 
 /** Ruta paginii → modulul de care ține; paginile care nu sunt aici sunt comune tuturor. */
@@ -18,6 +19,8 @@ export const MODUL_RUTA: Record<string, string> = {
   "/scenarii": "scenarii",
   "/scop-core": "scop-core",
   "/training": "training",
+  "/asistent-minuta": "asistent-minuta",
+  "/asistent-minuta/prototip": "asistent-minuta",
 };
 
 /** Folderul documentelor → modulul (contextele de proiect țin de Minută). */
@@ -28,6 +31,7 @@ export const MODUL_TOOL: Record<string, string> = {
   scenarii: "scenarii",
   "scop-core": "scop-core",
   training: "training",
+  "asistent-minuta": "asistent-minuta",
 };
 
 let promisiune: Promise<AccesEu> | null = null;

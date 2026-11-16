@@ -81,7 +81,8 @@ def test_doar_404_inseamna_fisier_lipsa():
 
 def test_modulele_dupa_grup(stocare):
     cfg = acces.incarca_config(fortat=True)
-    assert acces.module_permise(ERP_USER, cfg) == list(acces.MODULE)
+    # „*” = toate modulele, în afară de cele încă în probă (doar pentru administratori)
+    assert acces.module_permise(ERP_USER, cfg) == [m for m in acces.MODULE if m not in acces.MODULE_DOAR_ADMIN]
     assert acces.module_permise(NOU, cfg) == ["minuta"]          # grupul implicit
     assert acces.module_permise(ADMIN, cfg) == list(acces.MODULE)
     assert acces.acces_la_tool(NOU, "context", cfg) and not acces.acces_la_tool(NOU, "mockup", cfg)

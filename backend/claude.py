@@ -33,8 +33,11 @@ BETA_FALLBACK = "server-side-fallback-2026-07-01"
 # Prețul pe milion de tokeni: intrare, ieșire (cu gândirea), citire din cache.
 # Scrierea în cache (5 minute) costă 1,25 × intrarea. Modelele necunoscute se
 # socotesc la prețul modelului implicit — costul rămâne o estimare.
+# Căutarea web (unealta server) se plătește separat: 10 $ la 1.000 de căutări.
+PRET_CAUTARE_WEB_USD = 0.01
 PRETURI_USD = {
     "claude-opus-5-5": (4.0, 20.0, 0.20),
+    "claude-fable-5-2": (8.0, 40.0, 0.20),
     "claude-sonnet-5-5": (2.0, 10.0, 0.20),
     "claude-opus-5": (5.0, 25.0, 0.50),
     "claude-sonnet-4-6": (3.0, 15.0, 0.30),
@@ -82,6 +85,8 @@ class Raspuns:
     text: str
     stop_reason: str | None
     usage: Any = None
+    model: str = ""
+    cost_usd: float = 0.0
 
     @property
     def trunchiat(self) -> bool:
@@ -115,19 +120,45 @@ class Consum:
     eforturi: set[str] = field(default_factory=set)
 
     def adauga(self, usage: Any, model_folosit: str, efort: str) -> None:
-        def n(camp: str) -> int:
-            return int(getattr(usage, camp, 0) or 0)
-
-        intrare, iesire = n("input_tokens"), n("output_tokens")
-        citit, scris = n("cache_read_input_tokens"), n("cache_creation_input_tokens")
-        p_in, p_out, p_citit = PRETURI_USD.get(model_folosit, PRETURI_USD[MODEL_IMPLICIT])
         self.apeluri += 1
+        self.eforturi.add(efort)
+        intrare, iesire, citit, scris, cost = cost_apel(usage, model_folosit)
         self.intrare += intrare
         self.iesire += iesire
         self.cache_citit += citit
         self.cache_scris += scris
-        self.cost_usd += (intrare * p_in + scris * p_in * 1.25 + citit * p_citit + iesire * p_out) / 1e6
-        self.eforturi.add(efort)
+        self.cost_usd += cost
+
+    def uneste(self, alt: "Consum") -> None:
+        """Adună alt contor în acesta (o ședință adună apelurile ei de-a lungul orelor)."""
+        self.apeluri += alt.apeluri
+        self.intrare += alt.intrare
+        self.iesire += alt.iesire
+        self.cache_citit += alt.cache_citit
+        self.cache_scris += alt.cache_scris
+        self.cost_usd += alt.cost_usd
+        self.eforturi |= alt.eforturi
+
+
+def _model_cunoscut(model_folosit: str) -> str:
+    """Prețul se caută după numele modelului; răspunsul poate purta un sufix de dată."""
+    for cheie in PRETURI_USD:
+        if model_folosit == cheie or model_folosit.startswith(cheie + "-"):
+            return cheie
+    return MODEL_IMPLICIT
+
+
+def cost_apel(usage: Any, model_folosit: str) -> tuple[int, int, int, int, float]:
+    """(intrare, ieșire, cache citit, cache scris, cost în dolari) pentru un apel."""
+    def n(obiect: Any, camp: str) -> int:
+        return int(getattr(obiect, camp, 0) or 0)
+
+    intrare, iesire = n(usage, "input_tokens"), n(usage, "output_tokens")
+    citit, scris = n(usage, "cache_read_input_tokens"), n(usage, "cache_creation_input_tokens")
+    cautari = n(getattr(usage, "server_tool_use", None), "web_search_requests")
+    p_in, p_out, p_citit = PRETURI_USD[_model_cunoscut(model_folosit)]
+    cost = (intrare * p_in + scris * p_in * 1.25 + citit * p_citit + iesire * p_out) / 1e6
+    return intrare, iesire, citit, scris, cost + cautari * PRET_CAUTARE_WEB_USD
 
 
 # Contorul generării curente. Variabila de context trece și în sarcinile pornite
@@ -138,6 +169,20 @@ _consum: ContextVar[Consum | None] = ContextVar("claude_consum", default=None)
 _efort_impus: ContextVar[str | None] = ContextVar("claude_efort_impus", default=None)
 
 EFORTURI = ("low", "medium", "high")
+
+# Modelul impus pe un bloc de cod (Asistent Minută alege Opus sau Fable pentru minută și
+# trece prin generatorul modulului Minută, care nu știe de alegere).
+_model_impus: ContextVar[str | None] = ContextVar("claude_model_impus", default=None)
+
+
+@contextmanager
+def cu_model(model_ales: str | None):
+    """Apelurile Claude din blocul `with` folosesc `model_ales` (None = modelul obișnuit)."""
+    jeton = _model_impus.set(model_ales or None)
+    try:
+        yield
+    finally:
+        _model_impus.reset(jeton)
 
 
 @contextmanager
@@ -154,18 +199,25 @@ def numara(efort: str | None = None):
 
 
 def _parametri(
-    *, continut, system: str | None, max_tokens: int, efort: str, cu_fallback: bool
+    *, continut, system: str | None, max_tokens: int, efort: str, cu_fallback: bool,
+    model_ales: str | None = None, unelte: list[dict] | None = None, schema: dict | None = None,
 ) -> dict:
+    output_config: dict = {"effort": _efort_impus.get() or efort}
+    if schema is not None:
+        # ieșire structurată: textul răspunsului e JSON valid după schemă
+        output_config["format"] = {"type": "json_schema", "schema": schema}
     p: dict = {
-        "model": model(),
+        "model": model_ales or _model_impus.get() or model(),
         "max_tokens": max_tokens,
         # Efortul e singurul control al gândirii pe Opus 5.5 și implicit e „medium";
         # îl spunem mereu explicit, ca o schimbare de implicit să nu ne schimbe costul.
-        "output_config": {"effort": _efort_impus.get() or efort},
+        "output_config": output_config,
         "messages": [{"role": "user", "content": continut}],
     }
     if system:
         p["system"] = system
+    if unelte:
+        p["tools"] = unelte
     if cu_fallback and fallback_activ():
         p["betas"] = [BETA_FALLBACK]
         p["fallbacks"] = "default"
@@ -177,6 +229,15 @@ def text_din(mesaj: Any) -> str:
     return "".join(
         getattr(b, "text", "") for b in (mesaj.content or []) if getattr(b, "type", None) == "text"
     )
+
+
+def text_final(mesaj: Any) -> str:
+    """Textul de după ultima unealtă. Cu căutarea web, răspunsul începe adesea cu o frază
+    („caut…”) înaintea rezultatelor, iar JSON-ul cerut vine abia la sfârșit."""
+    blocuri = list(mesaj.content or [])
+    neutre = ("text", "thinking", "redacted_thinking")
+    ultim = max((i for i, b in enumerate(blocuri) if getattr(b, "type", None) not in neutre), default=-1)
+    return "".join(getattr(b, "text", "") for b in blocuri[ultim + 1:] if getattr(b, "type", None) == "text")
 
 
 def _jurnalizeaza(mesaj: Any, efort: str) -> None:
@@ -197,6 +258,11 @@ def _jurnalizeaza(mesaj: Any, efort: str) -> None:
     )
 
 
+# Unealta server (căutarea web) poate opri o tură lungă cu „pause_turn"; o trimitem înapoi
+# ca să continue pe server. Plafonul ține un răspuns blocat departe de o buclă fără sfârșit.
+MAX_RELUARI_PAUZA = 4
+
+
 async def raspunde(
     intrebare: str,
     *,
@@ -204,27 +270,51 @@ async def raspunde(
     efort: str = "medium",
     system: str | None = None,
     prefix_cache: str | None = None,
+    model_ales: str | None = None,
+    blocuri: list[dict] | None = None,
+    unelte: list[dict] | None = None,
+    schema: dict | None = None,
 ) -> Raspuns:
     """Un apel Claude, prin streaming.
 
     Streaming-ul nu e pentru afișare: cu gândirea pornită, un răspuns lung poate
     depăși limita de 10 minute a unui apel obișnuit, pe care SDK-ul o refuză din
     start pentru valori mari de `max_tokens`.
-    """
-    params = _parametri(
-        continut=_continut(intrebare, prefix_cache),
-        system=system, max_tokens=max_tokens, efort=efort, cu_fallback=True,
-    )
-    async with client().beta.messages.stream(**params) as stream:
-        mesaj = await stream.get_final_message()
 
-    _jurnalizeaza(mesaj, efort)
+    `model_ales` alege modelul acestui apel (altfel CLAUDE_MODEL). `blocuri` dă conținutul
+    ca blocuri gata făcute, cu marcajele lor de cache — pentru prefixe care cresc la coadă,
+    ca transcrierea unei ședințe; `intrebare`, dacă nu e goală, vine după ele.
+    `unelte` — uneltele server (căutarea web); `schema` — ieșire JSON după o schemă.
+    """
+    if blocuri is not None:
+        continut: str | list[dict] = list(blocuri) + (
+            [{"type": "text", "text": intrebare}] if intrebare else [])
+    else:
+        continut = _continut(intrebare, prefix_cache)
+    params = _parametri(
+        continut=continut, system=system, max_tokens=max_tokens, efort=efort, cu_fallback=True,
+        model_ales=model_ales, unelte=unelte, schema=schema,
+    )
+    cost = 0.0
+    for _ in range(MAX_RELUARI_PAUZA + 1):
+        async with client().beta.messages.stream(**params) as stream:
+            mesaj = await stream.get_final_message()
+        _jurnalizeaza(mesaj, efort)
+        u = getattr(mesaj, "usage", None)
+        if u is not None:
+            cost += cost_apel(u, str(getattr(mesaj, "model", None) or params["model"]))[4]
+        if mesaj.stop_reason != "pause_turn":
+            break
+        params["messages"] = params["messages"] + [{"role": "assistant", "content": mesaj.content}]
+
     if mesaj.stop_reason == "refusal":
         detalii = getattr(mesaj, "stop_details", None)
         raise RefuzModel(getattr(detalii, "category", None))
     if mesaj.stop_reason == "max_tokens":
         logger.warning("claude: răspuns oprit la max_tokens=%s", max_tokens)
-    return Raspuns(text_din(mesaj), mesaj.stop_reason, getattr(mesaj, "usage", None))
+    text = text_final(mesaj) if unelte else text_din(mesaj)
+    return Raspuns(text, mesaj.stop_reason, getattr(mesaj, "usage", None),
+                   str(getattr(mesaj, "model", None) or params["model"]), cost)
 
 
 @dataclass

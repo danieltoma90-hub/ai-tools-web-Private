@@ -1,0 +1,279 @@
+// Tipurile Asistentului de minută — aceleași forme ca în backend/asistent/sesiune.py.
+
+export type Limba = "tr" | "en" | "ro";
+export const LIMBI: Limba[] = ["tr", "en", "ro"];
+export const NUME_LIMBA: Record<string, string> = { tr: "Türkçe", en: "English", ro: "Română" };
+export const COD_LIMBA: Record<string, string> = { tr: "TR", en: "EN", ro: "RO" };
+
+export type Segment = {
+  n: number;
+  v: string;
+  start: number;
+  end: number;
+  limba: string;
+  text: string;
+  trad?: string;
+  nesigure: [number, number, number][];
+  sursa?: string;
+  subiect?: string;
+};
+
+export type Trimitere = { tip: "ora" | "document" | "manual"; eticheta: string; ms: number | null };
+
+export type Card = {
+  id: string;
+  tip: string;
+  eticheta: string;
+  titlu: string;
+  text: string;
+  trimiteri: Trimitere[];
+  intrebare: string;
+  minuta_tip: string;
+  incredere: number;
+  creat_ms: number;
+  stare: string;
+  ver: number;
+  cod?: string;
+  nume?: string;
+};
+
+export type Vorbitor = {
+  cod: string;
+  nume: string;
+  cum: string;
+  org: string;
+  sugestie: { nume: string; ms: number; citat: string } | null;
+  unit_cu: string | null;
+  unire_propusa: string | null;
+  ver: number;
+  n: number;
+  prima_ms: number;
+  sursa: string;
+};
+
+export type SubiectAgenda = {
+  id: string;
+  titlu: string;
+  stare: "nou" | "curent" | "discutat";
+  motiv: string;
+  adaugat_in_sedinta: boolean;
+};
+
+export type TipMinuta = "decizie" | "actiune" | "deschis" | "moment";
+export type ItemMinuta = { id: string; tip: TipMinuta; text: string; ms: number; sursa: string; ver?: number };
+
+export type Discutie = {
+  id: string;
+  intrebare: string;
+  raspuns: string;
+  stare: "in_curs" | "gata" | "eroare";
+  cu_manual: boolean;
+  ms: number;
+  ver: number;
+};
+
+export type Participant = { nume: string; org: string; rol: string };
+
+export type Setari = {
+  limba_start: Limba;
+  traducere: Limba | "";
+  limba_intrebari: Limba;
+  model_live: string;
+  model_doc: string;
+  manuale: boolean;
+  module_manuale: string[];
+  verificare_sens: boolean;
+  sugestii_agenda: boolean;
+  limita_usd: number;
+  participanti: Participant[];
+  glosar: string[];
+  domeniu: string;
+  surse: { microfon: boolean; online: boolean };
+};
+
+export type Cost = {
+  claude_usd: number;
+  soniox_usd: number;
+  total_usd: number;
+  apeluri: number;
+  limita_usd: number;
+  oprit: boolean;
+};
+
+export type DocContext = {
+  id: string;
+  tip: string;
+  sursa: "repository" | "sesiune" | "incarcat";
+  cale: string;
+  nume: string;
+  data?: string;
+  motiv?: string;
+};
+
+export type LocVerificat = {
+  tip: "motor" | "sens" | "suprapunere" | "nume";
+  ms: number;
+  v: string;
+  auzit: string;
+  text: string;
+  incredere?: number;
+};
+
+export type Final = {
+  segmente: Segment[];
+  de_verificat: LocVerificat[];
+  intervale: Record<string, [number, number][]>;
+  sursa: string;
+  avertizari: string[];
+  coduri_noi: string[];
+};
+
+export type StareSesiune = "pregatire" | "transcrisa" | "live" | "procesare" | "finala";
+
+export type Comparatie = {
+  rezumat: string;
+  doar_in_asistent: string[];
+  doar_in_vtt: string[];
+  diferente: { subiect: string; asistent: string; vtt: string; observatie: string }[];
+  nume_si_cifre: { asistent: string; vtt: string; observatie: string }[];
+  verdict: string;
+  cost_usd?: number;
+  creat?: string;
+  minuta?: string;
+};
+
+export type Sesiune = {
+  id: string;
+  email: string;
+  creat: string;
+  actualizat: string;
+  stare: StareSesiune;
+  sursa: "live" | "fisier" | "vtt";
+  ver: number;
+  partener: { id: string; nume: string; tara?: string };
+  subiect: string;
+  setari: Setari;
+  agenda: SubiectAgenda[];
+  treceri: { subiect: string; ms: number }[];
+  context: { documente: DocContext[]; caractere?: number };
+  acord: { ora: string } | null;
+  durata_ms: number;
+  pentru_minuta: ItemMinuta[];
+  momente: { id: string; ms: number; nota: string }[];
+  carduri: Card[];
+  discutie: Discutie[];
+  sugestie_subiect: SugestieSubiect | null;
+  scanare: { ultima_ms: number; n: number; eroare: string; oprita_limita?: boolean };
+  audio: { rulari: { r: number; start_ms: number; parti: number; bytes: number; reunit?: boolean }[] };
+  final: {
+    stare: string;
+    eroare: string;
+    avertizari: string[];
+    sursa?: string;
+    decizii?: number;
+    actiuni?: number;
+    deschise?: number;
+    de_verificat?: number;
+  };
+  minute: { filename: string; storage_path: string; creat: string }[];
+  comparatie: Comparatie | null;
+  corecturi: { ms: number; limba: string; inainte: string; dupa: string }[];
+  segmente: Segment[];
+  vorbitori_lista: Vorbitor[];
+  cost_public: Cost;
+  final_date?: Final | null;
+};
+
+export type SugestieSubiect = {
+  id: string;
+  tip: "schimbare" | "nou";
+  subiect_id: string;
+  titlu: string;
+  motiv: string;
+  ms: number;
+};
+
+export type RaspunsLive = {
+  ack: number;
+  ver: number;
+  carduri: Card[];
+  discutie: Discutie[];
+  pentru_minuta: ItemMinuta[] | null;
+  vorbitori: Vorbitor[] | null;
+  agenda: SubiectAgenda[];
+  sugestie_subiect: SugestieSubiect | null;
+  scanare: { in_curs: boolean; ultima_ms: number; n: number; eroare: string };
+  cost: Cost;
+  stare: StareSesiune;
+};
+
+export type StareServicii = {
+  claude: boolean;
+  soniox: {
+    configurat: boolean;
+    ok: boolean;
+    mesaj: string;
+    sold?: { disponibil_usd: number; epuizat: boolean; plata_automata: boolean } | null;
+  };
+  manuale: string[];
+  module_manuale: Record<string, string>;
+  modele: Record<string, string>;
+  admin: boolean;
+  preturi: { soniox_live_ora: number; soniox_traducere_ora: number; soniox_asincron_ora: number };
+};
+
+export type Partener = { id: string; nume: string; tara: string; domeniu: string; creat: string };
+
+export type RezumatSesiune = {
+  id: string;
+  creat: string;
+  actualizat: string;
+  stare: StareSesiune;
+  sursa: string;
+  partener: { id: string; nume: string };
+  subiect: string;
+  durata_ms: number;
+  minute: number;
+  audio_bytes: number;
+  cost_usd: number;
+};
+
+export type Fisa = {
+  nume_oficial: string;
+  pe_scurt: string[];
+  investitii: { text: string; an: string; sursa: string }[];
+  cifre: { indicator: string; an: string; valoare: string; sursa: string }[];
+  de_spus: string[];
+  surse: { titlu: string; url: string }[];
+  observatii: string;
+  generat_la: string;
+  model: string;
+  cost_usd: number;
+};
+
+export type Eveniment = { id: string; tip: string; ms?: number; [k: string]: unknown };
+
+export function hms(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const x = s % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`;
+}
+
+export function idNou(): string {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}
+
+export function etichetaVorbitor(cod: string, nume?: string): string {
+  if (nume) return nume;
+  const m = /^V(\d+)$/.exec(cod);
+  return m ? `Vorbitor ${m[1]}` : cod;
+}
+
+/** Culoarea stabilă a unui cod de vorbitor (aceeași peste tot: transcriere, listă, carduri). */
+export function culoareVorbitor(cod: string): string {
+  const paleta = ["#2563eb", "#d97706", "#059669", "#7c3aed", "#db2777", "#0891b2", "#65a30d", "#dc2626", "#4b5563"];
+  const m = /^V(\d+)$/.exec(cod);
+  return paleta[((m ? parseInt(m[1], 10) : 9) - 1) % paleta.length];
+}

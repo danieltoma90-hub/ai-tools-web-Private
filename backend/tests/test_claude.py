@@ -76,8 +76,11 @@ def capturat(monkeypatch):
         corp = json.loads(request.content or b"{}")
         stare["cereri"].append({"url": str(request.url), "headers": request.headers, "corp": corp})
         if corp.get("stream"):
+            raspuns = stare["raspuns"]
+            if isinstance(raspuns, list):  # mai multe ture (pause_turn): câte una pe cerere
+                raspuns = raspuns.pop(0)
             return httpx.Response(
-                200, headers={"content-type": "text/event-stream"}, content=stare["raspuns"]
+                200, headers={"content-type": "text/event-stream"}, content=raspuns
             )
         if stare["refuza_incalzirea_cu_fallback"] and "fallbacks" in corp:
             # un refuz al cărui mesaj nu pomenește „fallback" — reîncercarea nu are voie
@@ -215,3 +218,76 @@ def test_fara_cheie_mesaj_clar(monkeypatch):
 )
 def test_parse_json(text, asteptat):
     assert claude.parse_json(text) == asteptat
+
+
+# ── parametrii noi (Asistent Minută): model ales, blocuri, unelte server, schemă ──
+
+def _flux_cu_cautare(text: str, stop: str = "end_turn", cautari: int = 1) -> bytes:
+    """O tură cu căutare web: preambul, unealta server, rezultatul, apoi răspunsul."""
+    usage = {"input_tokens": 3000, "output_tokens": 1,
+             "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+    ev = [
+        {"type": "message_start", "message": {
+            "id": "msg_2", "type": "message", "role": "assistant", "model": "claude-fable-5-2",
+            "content": [], "stop_reason": None, "stop_sequence": None, "usage": usage}},
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Caut informații."}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "content_block_start", "index": 1, "content_block": {
+            "type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {}}},
+        {"type": "content_block_delta", "index": 1,
+         "delta": {"type": "input_json_delta", "partial_json": '{"query": "Ornek Gida"}'}},
+        {"type": "content_block_stop", "index": 1},
+        {"type": "content_block_start", "index": 2, "content_block": {
+            "type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": []}},
+        {"type": "content_block_stop", "index": 2},
+    ]
+    if text:
+        ev += [
+            {"type": "content_block_start", "index": 3, "content_block": {"type": "text", "text": ""}},
+            {"type": "content_block_delta", "index": 3, "delta": {"type": "text_delta", "text": text}},
+            {"type": "content_block_stop", "index": 3},
+        ]
+    ev += [
+        {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None},
+         "usage": {"output_tokens": 500, "server_tool_use": {"web_search_requests": cautari}}},
+        {"type": "message_stop"},
+    ]
+    return _sse(ev)
+
+
+async def test_modelul_ales_blocurile_si_schema_pleaca_pe_fir(capturat):
+    capturat["raspuns"] = _flux_raspuns('{"ok": true}')
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}},
+              "required": ["ok"], "additionalProperties": False}
+    blocuri = [{"type": "text", "text": "CONTEXT", "cache_control": {"type": "ephemeral"}},
+               {"type": "text", "text": "TRANSCRIERE"}]
+    r = await claude.raspunde("Ce urmează?", max_tokens=2000, efort="low",
+                              model_ales="claude-fable-5-2", blocuri=blocuri, schema=schema)
+    corp = capturat["cereri"][0]["corp"]
+    assert corp["model"] == "claude-fable-5-2"
+    assert corp["output_config"] == {"effort": "low", "format": {"type": "json_schema", "schema": schema}}
+    assert corp["messages"][0]["content"] == blocuri + [{"type": "text", "text": "Ce urmează?"}]
+    assert claude.parse_json(r.text) == {"ok": True}
+    assert r.cost_usd > 0
+
+
+async def test_pause_turn_se_reia_si_textul_e_cel_de_dupa_unealta(capturat):
+    capturat["raspuns"] = [_flux_cu_cautare("", stop="pause_turn"), _flux_cu_cautare('{"fisa": 1}')]
+    unelte = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 8}]
+    r = await claude.raspunde("Fișa", max_tokens=8000, unelte=unelte)
+    assert len(capturat["cereri"]) == 2
+    a_doua = capturat["cereri"][1]["corp"]
+    assert a_doua["tools"] == unelte
+    assert [m["role"] for m in a_doua["messages"]] == ["user", "assistant"]
+    assert r.text == '{"fisa": 1}'  # fără preambulul „Caut informații."
+    # căutările se plătesc: 2 ture × 1 căutare × 0,01 $, peste tokeni
+    assert r.cost_usd >= 0.02
+
+
+def test_costul_pe_fable_si_cu_cautari():
+    from types import SimpleNamespace as NS
+    u = NS(input_tokens=1_000_000, output_tokens=0, cache_read_input_tokens=0,
+           cache_creation_input_tokens=0, server_tool_use=NS(web_search_requests=10))
+    assert claude.cost_apel(u, "claude-fable-5-2")[4] == pytest.approx(8.0 + 0.10)
+    assert claude.cost_apel(u, "claude-opus-5-5-20261101")[4] == pytest.approx(4.0 + 0.10)

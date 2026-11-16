@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asistent Minută — mockup v6</title>
+<style>
+  /* Tema site-ului ai-tools-web (globals.css + clasele Tailwind din componente) */
+  :root {
+    --navy: #18257f; --navy-dark: #131e66; --yellow: #ffd500; --red: #e31e24; --bg: #f1f3f8;
+    --light: #eef0f8; --border: #e2e5f0; --title: #1e3a5f;
+    --s50: #f8fafc; --s100: #f1f5f9; --s200: #e2e8f0; --s300: #cbd5e1; --s400: #94a3b8; --s500: #64748b; --s600: #475569; --s700: #334155;
+    --g50: #f0fdf4; --g200: #bbf7d0; --g600: #16a34a; --g700: #15803d; --g800: #166534;
+    --a50: #fffbeb; --a200: #fde68a; --a700: #b45309; --a800: #92400e;
+    --r50: #fef2f2; --r200: #fecaca; --r600: #dc2626; --r700: #b91c1c;
+    --p-teal: #00b5cb; --p-orange: #f7a600; --p-violet: #6c4ba6; --p-green: #007a3e; --p-blue: #142b8c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: #fff; color: #171717; font-family: "Segoe UI", Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.45; }
+  button { font: inherit; cursor: pointer; }
+  .ts-stripe { height: 6px; flex-shrink: 0; background: repeating-linear-gradient(90deg, #e31e24 0 14px, #f7a600 14px 24px, #00b5cb 24px 40px, #142b8c 40px 52px, #6c4ba6 52px 62px, #007a3e 62px 74px, #ffd500 74px 82px, #00b5cb 82px 96px, #e31e24 96px 104px, #142b8c 104px 122px); }
+  .shell { display: flex; flex-direction: column; min-height: 100vh; }
+  .body { display: flex; flex: 1; min-height: 0; }
+
+  /* Meniul lateral (Sidebar.tsx) */
+  aside.sidebar { width: 180px; background: var(--navy); display: flex; flex-direction: column; padding: 20px 0; flex-shrink: 0; }
+  .logo { padding: 0 16px; margin-bottom: 20px; display: block; text-decoration: none; }
+  .logo span { color: #fff; font-weight: 800; font-style: italic; letter-spacing: .03em; font-size: 15px; }
+  .logo i { display: block; height: 3px; width: 56px; background: var(--yellow); margin-top: 4px; }
+  .nav a { display: flex; align-items: center; gap: 12px; padding: 10px 16px; font-size: 13.5px; border-left: 4px solid transparent; color: #c7ccf0; text-decoration: none; }
+  .nav a:hover { background: rgba(255,255,255,.05); color: #fff; }
+  .nav a.active { background: rgba(255,255,255,.1); color: #fff; border-left-color: var(--yellow); font-weight: 600; }
+  .nav .ic { font-size: 18px; line-height: 1; width: 22px; text-align: center; }
+  .nav .exit { color: #8a93cf; }
+  @media (max-width: 760px) { aside.sidebar { width: 56px; } .nav .lb, .logo span { display: none; } .logo i { width: 24px; } .nav a { padding: 10px 12px; } }
+
+  main { flex: 1; overflow: auto; background: var(--bg); min-width: 0; }
+  .page { padding: 24px; max-width: 1024px; }
+  .page.wide { max-width: none; }
+  @media (max-width: 600px) { .page { padding: 16px; } }
+
+  /* ToolCard.tsx */
+  .toolcard { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--s200); }
+  .tc-row { display: flex; align-items: center; gap: 12px; }
+  .tc-icon { width: 40px; height: 40px; background: var(--light); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .toolcard h2 { font-weight: 700; color: var(--title); font-size: 16px; margin: 0; }
+  .toolcard p { font-size: 12px; color: var(--s500); margin: 0; }
+  .recent { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+  .recent .lbl { color: var(--s500); font-weight: 500; }
+  .recent .doc { display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid var(--s200); border-radius: 8px; padding: 4px 10px; color: var(--title); text-decoration: none; max-width: 300px; }
+  .recent .doc .d { color: var(--s400); font-variant-numeric: tabular-nums; }
+  .recent .all { color: var(--navy); font-weight: 500; text-decoration: none; }
+
+  /* Etape.tsx */
+  ol.etape { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; font-size: 12px; }
+  ol.etape li { display: flex; align-items: center; gap: 8px; }
+  .ln { width: 24px; height: 1px; background: var(--s300); }
+  .ln.on { background: var(--navy); }
+  .pill { display: flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 10px; font-weight: 500; border: 1px solid transparent; }
+  .pill.active { background: var(--navy); color: #fff; }
+  .pill.done { background: var(--light); color: var(--navy); }
+  .pill.todo { background: #fff; color: var(--s400); border-color: var(--s200); }
+
+  .view { display: none; }
+  .view.on { display: block; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h3 { font-size: 14px; font-weight: 700; color: var(--navy); margin: 0; }
+  .card h3 .opt { font-weight: 400; color: var(--s400); }
+  .dashed { background: var(--s50); border: 1px dashed var(--s300); }
+  .xs { font-size: 12px; color: var(--s500); line-height: 1.6; margin: 0; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--s600); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .two { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+  @media (max-width: 640px) { .two { grid-template-columns: 1fr; } }
+  .fld { display: flex; flex-direction: column; gap: 4px; }
+  input[type=text], select, textarea { width: 100%; border: 1px solid var(--s300); border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 12px; background: #fff; color: #171717; }
+  input[type=text]:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--navy); border-color: transparent; }
+  select.fit { width: auto; padding: 6px 10px; }
+  textarea { resize: vertical; min-height: 96px; }
+  label.ck { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--s700); cursor: pointer; }
+  label.ck input { margin-top: 3px; }
+  label.ck small { display: block; font-size: 12px; color: var(--s500); }
+  label.ck.dis { color: var(--s400); cursor: default; }
+  .hidden { display: none !important; }
+
+  /* Segment (OptiuniMinuta.tsx) */
+  .segm { display: flex; border: 1px solid var(--s200); border-radius: 8px; overflow: hidden; width: fit-content; }
+  .segm button { padding: 6px 12px; font-size: 12px; font-weight: 500; background: #fff; color: var(--s600); border: 0; border-left: 1px solid var(--s200); }
+  .segm button:first-child { border-left: 0; }
+  .segm button:hover { background: var(--s50); }
+  .segm button.on { background: var(--navy); color: #fff; }
+  .segm small { opacity: .75; margin-left: 4px; font-weight: 400; }
+
+  /* Butoane */
+  .btn-primary { width: 100%; color: #fff; background: var(--navy); padding: 10px; border-radius: 8px; font-size: 14px; font-weight: 600; border: 0; }
+  .btn-primary:hover { background: var(--navy-dark); }
+  .btn-sec { background: #fff; border: 1px solid var(--navy); color: var(--navy); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+  .btn-sec:hover { background: var(--light); }
+  .btn-ter { background: var(--s100); color: var(--s600); border: 0; border-radius: 8px; padding: 6px 12px; font-size: 12px; }
+  .btn-ter:hover { background: var(--s200); }
+  .btn-danger { background: #fff; border: 1px solid var(--r200); color: var(--r600); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+  .btn-danger:hover { background: var(--r50); }
+
+  .filechip { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--light); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: var(--navy-dark); font-weight: 500; }
+  .filechip .k { color: var(--s500); font-weight: 400; }
+  .upload { border: 2px dashed var(--s300); border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; }
+  .upload:hover { border-color: #8a93cf; background: var(--s50); }
+  .upload .e { font-size: 22px; margin: 0 0 6px; }
+  .upload p { margin: 0; font-size: 14px; color: var(--s600); }
+  .upload small { font-size: 12px; color: var(--s400); }
+  .upload small b { color: var(--navy); font-weight: 500; }
+  .tag { display: inline-block; font-size: 11px; color: var(--s500); border: 1px solid var(--s200); border-radius: 999px; padding: 0 8px; font-weight: 400; margin-left: 6px; background: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--s200); background: #fff; color: var(--s600); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  .chip.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .term { background: var(--light); color: var(--navy-dark); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+
+  /* Fișa partenerului */
+  .sheet { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--s50); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+  .sheet h4 { margin: 6px 0 0; font-size: 11px; color: var(--s500); text-transform: uppercase; letter-spacing: .04em; }
+  .sheet ul { margin: 0; padding-left: 18px; }
+  .src { font-size: 11px; color: var(--s400); }
+  .src::before { content: "↗ "; }
+  table.t { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.t th, table.t td { text-align: left; padding: 6px; border-bottom: 1px solid var(--s200); vertical-align: top; }
+  table.t th { color: var(--s500); font-weight: 600; }
+  table.t td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .np { color: var(--a700); }
+  .say-first { background: #fff; border-left: 3px solid var(--g600); border-radius: 0 8px 8px 0; padding: 8px 10px; }
+  .say-first ol { margin: 4px 0 0; padding-left: 18px; }
+  .lst { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .lst li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 2px 8px; border: 1px solid var(--s200); border-radius: 8px; padding: 8px 10px; font-size: 13px; background: #fff; }
+  .lst li .w { grid-column: 2; font-size: 12px; color: var(--s500); }
+  .models { display: flex; flex-direction: column; gap: 6px; }
+  .model { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 2px 8px; border: 1px solid var(--s200); border-radius: 8px; padding: 8px 10px; cursor: pointer; font-size: 13px; }
+  .model:has(input:checked) { border-color: var(--navy); background: var(--light); }
+  .model b { color: var(--navy-dark); }
+  .model span { grid-column: 2; font-size: 12px; color: var(--s500); }
+  .est { background: var(--light); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--navy-dark); }
+  .plus { color: var(--g700); font-weight: 600; }
+  .minus { color: var(--a700); font-weight: 600; }
+
+  /* Cum funcționează */
+  .how { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 16px; }
+  @media (max-width: 860px) { .how { grid-template-columns: 1fr; } }
+  .box { border: 1px solid var(--s200); border-radius: 8px; padding: 8px 10px; background: #fff; font-size: 12.5px; }
+  .box b { display: block; color: var(--navy); font-size: 13px; }
+  .box.ext { border-style: dashed; }
+  .box.you { border-color: var(--navy); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .arw { text-align: center; color: var(--s400); line-height: 1; padding: 3px 0; }
+  ol.num { margin: 0; padding-left: 18px; font-size: 13px; }
+  ol.num li { margin-bottom: 4px; }
+
+  /* În ședință */
+  .live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .rec { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--red); font-variant-numeric: tabular-nums; }
+  .rec::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .mt { font-weight: 700; color: var(--title); }
+  .mt span { font-weight: 400; color: var(--s500); font-size: 12px; }
+  .spacer { flex: 1; }
+  .srcs { display: inline-flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--s500); align-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--g600); display: inline-block; margin-right: 4px; }
+  .mpill { background: var(--light); color: var(--navy); border-radius: 999px; padding: 2px 10px; font-weight: 600; }
+  .banner { background: var(--a50); border: 1px solid var(--a200); color: var(--a800); border-radius: 8px; padding: 8px 12px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .banner .t { flex: 1 1 360px; }
+  .ag { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--s200); color: var(--s500); background: #fff; }
+  .ag.now { border-color: var(--navy); color: var(--navy); font-weight: 600; }
+  .lgrid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { .lgrid { grid-template-columns: 1fr; } }
+  .card.np0 { padding: 0; gap: 0; }
+  .chead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .colhead { display: grid; grid-template-columns: 62px minmax(0,1fr) minmax(0,1fr); gap: 10px; padding: 6px 16px; font-size: 11px; color: var(--s400); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); }
+  .transcript { padding: 6px 6px 10px; max-height: 660px; overflow: auto; }
+  .seg { display: grid; grid-template-columns: 62px minmax(0,1fr) minmax(0,1fr); gap: 4px 10px; padding: 8px 10px; border-radius: 8px; transition: background .4s; }
+  .seg:hover { background: var(--s50); }
+  .seg.flash { background: #fff6c2; }
+  .seg .tm { font-size: 12px; color: var(--s400); font-variant-numeric: tabular-nums; padding-top: 2px; }
+  .who { font-weight: 600; font-size: 13px; color: var(--title); }
+  .who .org { color: var(--s500); font-weight: 400; }
+  .unk { color: var(--a700); }
+  .lg { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; }
+  .lg.tr { background: var(--r50); color: var(--r700); }
+  .lg.en { background: var(--g50); color: var(--g700); }
+  .lg.ro { background: var(--light); color: var(--navy); }
+  .seg.other { box-shadow: inset 3px 0 0 var(--p-orange); }
+  .ol { font-size: 11px; color: var(--a700); margin-left: 6px; }
+  .say { font-size: 13.5px; }
+  .low { text-decoration: underline dotted var(--p-orange); text-decoration-thickness: 2px; text-underline-offset: 3px; cursor: pointer; }
+  .live .say { color: var(--s500); }
+  .live .say::after { content: "▍"; color: var(--navy); animation: pulse 1s infinite; margin-left: 2px; }
+  .trn { font-size: 13.5px; color: var(--s700); padding-left: 10px; border-left: 2px solid var(--s200); padding-top: 20px; }
+  .trn.same { color: var(--s400); font-size: 12px; font-style: italic; }
+  .transcript.no-tr .seg, .colhead.no-tr { grid-template-columns: 62px minmax(0,1fr); }
+  .transcript.no-tr .trn, .colhead.no-tr .c-tr { display: none; }
+  @media (max-width: 760px) { .seg, .colhead { grid-template-columns: 52px minmax(0,1fr); } .colhead .c-tr { display: none; } .trn { grid-column: 2; padding-top: 4px; } }
+  .gap { text-align: center; font-size: 12px; color: var(--s400); padding: 6px; }
+  .switchline { text-align: center; font-size: 12px; color: var(--navy); padding: 6px; border-top: 1px dashed var(--s300); border-bottom: 1px dashed var(--s300); margin: 4px 0; }
+  .playing { font-size: 12px; color: var(--navy); }
+  .foot { margin: 0; padding: 8px 16px; border-top: 1px solid var(--border); }
+
+  .tabpane { display: none; padding: 12px; max-height: 660px; overflow: auto; }
+  .tabpane.on { display: block; }
+  .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; text-align: center; margin-left: 4px; }
+  .segm button.on .count { background: var(--yellow); color: var(--navy-dark); }
+  .sug { border: 1px solid var(--border); border-left: 4px solid var(--p-blue); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: #fff; transition: opacity .25s; font-size: 13px; }
+  .sug .kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .k-who { border-left-color: var(--p-green); } .k-who .kind { color: var(--p-green); }
+  .k-rel { border-left-color: var(--p-teal); } .k-rel .kind { color: #00849a; }
+  .k-prev { border-left-color: var(--red); } .k-prev .kind { color: var(--red); }
+  .k-hist { border-left-color: var(--p-violet); } .k-hist .kind { color: var(--p-violet); }
+  .k-man { border-left-color: var(--p-blue); } .k-man .kind { color: var(--p-blue); }
+  .k-clar { border-left-color: var(--p-orange); } .k-clar .kind { color: var(--a700); }
+  .sug .why { margin: 4px 0 6px; }
+  .sug .q { background: var(--light); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+  .sug .q b { color: var(--navy); }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .acts button { border: 1px solid var(--s200); background: #fff; color: var(--s700); border-radius: 8px; padding: 3px 9px; font-size: 12px; }
+  .acts button:hover { border-color: var(--navy); background: var(--light); }
+  .acts button.ok { border-color: var(--g600); color: var(--g700); }
+  .sug.done { opacity: .55; }
+  .sug.gone { opacity: 0; }
+  .chat { display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 92%; padding: 8px 11px; border-radius: 12px; font-size: 13px; }
+  .msg.me { align-self: flex-end; background: var(--navy); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.ai { align-self: flex-start; background: var(--light); color: var(--navy-dark); border-bottom-left-radius: 4px; }
+  .msg .ref { color: var(--s500); font-size: 11.5px; margin-top: 3px; }
+  .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .quick button { border: 1px dashed var(--s300); background: #fff; color: var(--s600); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  .ask { display: flex; gap: 6px; margin-top: 10px; }
+  .ask input { flex: 1; min-width: 0; }
+  .ask button { width: auto; padding: 8px 14px; font-size: 12px; }
+  .mlist { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
+  .mlist li { margin-bottom: 4px; }
+  .mh { font-size: 11px; color: var(--s500); text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 4px; font-weight: 600; }
+  .tg { font-size: 11px; color: var(--s400); }
+
+  /* După ședință */
+  .ok-panel { background: var(--g50); border: 1px solid var(--g200); border-radius: 8px; padding: 16px; display: flex; gap: 12px; align-items: center; }
+  .ok-panel .e { font-size: 24px; }
+  .ok-panel .t { font-weight: 600; color: var(--g800); margin: 0; }
+  .ok-panel small { font-size: 12px; color: var(--g600); }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+  @media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  .kpi { background: var(--light); border-radius: 8px; padding: 10px; }
+  .kpi b { display: block; font-size: 20px; color: var(--navy); }
+  .kpi span { font-size: 12px; color: var(--s500); }
+  .chk { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; border: 1px solid var(--s200); border-radius: 8px; padding: 8px 12px; font-size: 13px; background: #fff; }
+  .chk .s { font-size: 12px; color: var(--g700); font-weight: 600; }
+  .chk .s.off { color: var(--s400); font-weight: 400; }
+  .rev { border-left: 3px solid var(--p-orange); background: var(--a50); border-radius: 0 8px 8px 0; padding: 6px 10px; font-size: 13px; }
+  .rev em { font-style: normal; font-weight: 600; color: var(--a800); }
+  .kv { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .kv div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; border-bottom: 1px dashed var(--s200); padding: 4px 0; }
+  .kv span { color: var(--s600); }
+  .mock-note { font-size: 12px; color: var(--s400); text-align: center; margin: 20px 0 0; }
+
+  /* v6: agenda comutabilă în ședință */
+  .agrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .agseg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .agt { border: 1px solid var(--s200); background: #fff; color: var(--s600); border-radius: 999px; padding: 4px 12px; font-size: 12px; }
+  .agt:hover { border-color: var(--navy); }
+  .agt.cur { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+  .agt.done { background: var(--light); color: var(--navy); }
+  .agedit { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--s300); border-radius: 999px; padding: 1px 4px 1px 8px; background: #fff; }
+  .agedit input { border: 0; padding: 3px 4px; font-size: 12px; width: 230px; max-width: 60vw; }
+  .agedit input:focus { box-shadow: none; }
+  .agedit .x { border: 0; background: transparent; color: var(--r600); font-size: 15px; padding: 0 4px; }
+  .aghint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--a800); background: var(--a50); border: 1px solid var(--a200); border-radius: 8px; padding: 6px 10px; }
+  .aghint span { flex: 1 1 300px; }
+
+  /* v6: vorbitorii */
+  .spkl { display: inline-flex; align-items: center; flex-wrap: wrap; }
+  .sd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .nm { font-weight: 600; color: var(--title); }
+  .nm.unk { color: var(--a700); }
+  .code { font-size: 10.5px; font-weight: 700; color: var(--s500); border: 1px solid var(--s200); background: #fff; border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  .code:hover { border-color: var(--navy); color: var(--navy); }
+  .vrow { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 6px 10px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #fff; transition: background .4s; }
+  .vrow.flash { background: #fff6c2; }
+  .vcode { font-weight: 700; color: #fff; border-radius: 6px; text-align: center; padding: 4px 0; font-size: 12px; height: fit-content; }
+  .vbody { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .vline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .vline input { flex: 1 1 160px; width: auto; }
+  .vmeta { font-size: 12px; color: var(--s500); }
+  .vsug { font-size: 12px; color: var(--g800); background: var(--g50); border: 1px solid var(--g200); border-radius: 8px; padding: 6px 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .vmerge { font-size: 12px; color: var(--a800); background: var(--a50); border: 1px solid var(--a200); border-radius: 8px; padding: 6px 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .tl li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; border-bottom: 1px dashed var(--s200); padding: 4px 0; }
+  .tl .tm2 { color: var(--s500); font-variant-numeric: tabular-nums; font-size: 12px; }
+</style>
+<style>body.embed .sidebar, body.embed .shell > .ts-stripe { display: none !important; }</style>
+<script>if (location.search.indexOf("embed") >= 0) document.addEventListener("DOMContentLoaded", function () { document.body.classList.add("embed"); });</script>
+</head>
+<body>
+<div class="shell">
+  <div class="ts-stripe"></div>
+  <div class="body">
+    <aside class="sidebar">
+      <a class="logo" href="#"><span>AI&nbsp;Tools</span><i></i></a>
+      <nav class="nav">
+        <a href="#"><span class="ic">🏠</span><span class="lb">Acasă</span></a>
+        <a href="#"><span class="ic">📝</span><span class="lb">Minută</span></a>
+        <a href="#" class="active"><span class="ic">🎙️</span><span class="lb">Asistent Minută</span></a>
+        <a href="#"><span class="ic">🎨</span><span class="lb">Mockup</span></a>
+        <a href="#"><span class="ic">🧪</span><span class="lb">Scenarii</span></a>
+        <a href="#"><span class="ic">📄</span><span class="lb">Scop CORE</span></a>
+        <a href="#"><span class="ic">🎓</span><span class="lb">Training</span></a>
+        <a href="#"><span class="ic">📁</span><span class="lb">Repository</span></a>
+      </nav>
+      <div style="flex:1"></div>
+      <nav class="nav">
+        <a href="#"><span class="ic">👥</span><span class="lb">Utilizatori</span></a>
+        <a href="#"><span class="ic">👤</span><span class="lb">Invită</span></a>
+        <a href="#"><span class="ic">⚙️</span><span class="lb">Cont</span></a>
+        <a href="#" class="exit"><span class="ic">🚪</span><span class="lb">Ieșire</span></a>
+      </nav>
+    </aside>
+
+    <main>
+      <div class="page" id="page">
+        <div class="toolcard">
+          <div class="tc-row">
+            <div class="tc-icon">🎙️</div>
+            <div>
+              <h2>Asistent Minută</h2>
+              <p>Ședință live: transcriere, traducere și corelări cu discuțiile anterioare → minută F.05. (pre-alpha)</p>
+            </div>
+          </div>
+          <div class="recent">
+            <span class="lbl">Recent:</span>
+            <a class="doc" href="#"><span>Minuta_Ornek_05.11_Kickoff.docx</span><span class="d">05.11, 16:20</span><span>↓</span></a>
+            <a class="all" href="#">Toate în Istoric →</a>
+          </div>
+        </div>
+
+        <ol class="etape" id="etape" aria-label="Etapele ședinței">
+          <li><button class="pill done" data-view="v-prep"><span>✓</span>Pregătire</button></li>
+          <li><span class="ln on"></span><button class="pill active" data-view="v-live"><span>2</span>În ședință</button></li>
+          <li><span class="ln"></span><button class="pill todo" data-view="v-after"><span>3</span>După ședință</button></li>
+        </ol>
+
+        <!-- ================= 1. PREGĂTIRE ================= -->
+        <section class="view" id="v-prep">
+          <div class="stack">
+            <div class="card dashed">
+              <div class="row"><h3>ℹ️ Cum funcționează</h3><span class="xs">drumul sunetului, cum ne asigurăm că se înțelege tot, față de Teams</span><div class="spacer"></div><button class="btn-ter" type="button" id="btn-how">Arată</button></div>
+              <div class="how hidden" id="how">
+                <div class="stack" style="gap:0">
+                  <div class="pair"><div class="box"><b>Microfonul tău</b>vocea ta și a celor din sală</div><div class="box"><b>Sunetul ședinței</b>Teams sau Zoom, ce auzi în căști</div></div>
+                  <div class="arw">↓</div>
+                  <div class="box you"><b>Pagina Asistent Minută (Chrome sau Edge)</b>partajezi ecranul cu sunet către pagină; ia doar sunetul, ceilalți nu văd nimic</div>
+                  <div class="arw">↓</div>
+                  <div class="pair"><div class="box ext"><b>Soniox</b>text în timp real, cu limba și vorbitorul fiecărui cuvânt, plus traducerea instant; nu păstrează sunetul</div><div class="box"><b>Site</b>înregistrarea, salvată pe bucăți, privată</div></div>
+                  <div class="arw">↓</div>
+                  <div class="box ext"><b>Claude</b>corelări la circa 90 s, răspunsuri, verificarea sensului și minuta</div>
+                </div>
+                <div class="stack" style="gap:12px">
+                  <div>
+                    <p class="lbl" style="margin:0 0 4px">Cum ne asigurăm că se înțelege tot</p>
+                    <ol class="num">
+                      <li>Limba corectă: cele trei butoane și avertizarea când discuția trece în altă limbă.</li>
+                      <li>Glosarul: nume, Charisma și termenii clientului, trimiși motorului înainte de start.</li>
+                      <li>Sunet curat: căști online, microfon de conferință în sală.</li>
+                      <li>Cuvintele nesigure se subliniază și se ascultă dintr-un clic; Claude verifică sensul la final.</li>
+                      <li>Nimic nesigur nu intră în minută ca sigur: [CLARIFICARE NEEDED] rămâne până confirmi.</li>
+                    </ol>
+                  </div>
+                  <table class="t">
+                    <thead><tr><th></th><th>Teams (acum)</th><th>Asistent Minută</th></tr></thead>
+                    <tbody>
+                      <tr><td><b>În ședință</b></td><td>subtitrări</td><td><span class="plus">+</span> transcriere, traducere, corelări, discuție</td></tr>
+                      <tr><td><b>Când merge</b></td><td>doar dacă organizatorul permite</td><td><span class="plus">+</span> orice ședință: Teams, Zoom, sală</td></tr>
+                      <tr><td><b>Limbi amestecate</b></td><td>o limbă setată</td><td><span class="plus">+</span> comuți oricând TR / EN / RO</td></tr>
+                      <tr><td><b>Nume vorbitori</b></td><td>sigure, de pe conturi</td><td><span class="minus">−</span> din voce; tu confirmi</td></tr>
+                      <tr><td><b>Până la minută</b></td><td>VTT, curățat, generat</td><td><span class="plus">+</span> direct</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 1 · Partenerul <span class="tag">vizibil doar pentru tine</span></h3>
+              <div class="two">
+                <div class="fld"><span class="lbl">Numele firmei</span><input type="text" value="Örnek Gıda Sanayi A.Ş."></div>
+                <div class="fld"><span class="lbl">Țara</span><select><option>Turcia</option><option>România</option><option>Altă țară</option></select></div>
+              </div>
+              <div class="row"><button class="btn-sec" type="button" id="btn-search">🔎 Caută informații publice</button><span class="xs hidden" id="search-status">găsit în 1 min 40 s · 14 căutări · 9 surse</span></div>
+              <div class="sheet hidden" id="sheet">
+                <h4 style="margin-top:0">Pe scurt</h4>
+                <div>Producător de lactate din Konya, fondat în 1998: brânzeturi, iaurt și ayran, vândute în țară și la export în 6 țări. <span class="src">site-ul companiei</span></div>
+                <h4>Investiții în ultimul an</h4>
+                <ul><li>Linie nouă de ambalare pentru iaurt, pornită în aprilie 2026. <span class="src">presă economică · 04.2026</span></li><li>Depozit frigorific în Ankara, în construcție, termen T1 2027. <span class="src">comunicat al companiei · 09.2026</span></li></ul>
+                <h4>Cifre financiare raportate</h4>
+                <table class="t">
+                  <thead><tr><th>Indicator</th><th>2024</th><th>2025</th><th>Sursa</th></tr></thead>
+                  <tbody>
+                    <tr><td>Cifra de afaceri</td><td class="n">2,1 mld TRY</td><td class="n">2,9 mld TRY</td><td><span class="src">clasamentul marilor producători</span></td></tr>
+                    <tr><td>Profit net</td><td colspan="2"><span class="np">nepublicat: firma nu e listată la bursă</span></td><td></td></tr>
+                    <tr><td>Angajați</td><td class="n">610</td><td class="n">650</td><td><span class="src">site-ul companiei</span></td></tr>
+                  </tbody>
+                </table>
+                <div class="say-first"><b>De spus în deschidere</b><ol><li>Creșterea cifrei de afaceri cu circa 38% în 2025.</li><li>Depozitul nou din Ankara: mai multe depozite și transferuri.</li><li>Linia nouă de ambalare: loturi și termene de valabilitate.</li></ol></div>
+                <p class="xs">Fiecare cifră are anul și sursa. Ce nu e public apare „nepublicat”, nu estimat.</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 2 · Domeniul și agenda</h3>
+              <div class="row">
+                <select class="fit" style="flex:1 1 260px"><option>Producție alimentară — lactate</option><option>Producție alimentară — carne</option><option>Distribuție</option><option>Construcții</option><option>Energie și utilități</option><option>Retail</option></select>
+                <button class="btn-sec" type="button" id="btn-calib">Calibrează discuția</button>
+              </div>
+              <ul class="lst hidden" id="topics">
+                <li><input type="checkbox" checked><span>Aprovizionarea cu lapte de la fermieri</span><span class="w">specific domeniului</span></li>
+                <li><input type="checkbox" checked><span>Fluxul de aprobare a achizițiilor</span><span class="w">din întrebările pregătite</span></li>
+                <li><input type="checkbox" checked><span>Mai multe depozite și transferuri</span><span class="w">din fișa partenerului: depozitul nou din Ankara</span></li>
+                <li><input type="checkbox" checked><span>Loturi și termene de valabilitate</span><span class="w">specific domeniului și linia nouă de ambalare</span></li>
+              </ul>
+              <div class="fld"><span class="lbl">Agenda</span><textarea id="agenda">1. Fluxul de aprobare a achizițiilor
+2. Mai multe depozite și transferuri
+3. Loturi și termene de valabilitate</textarea></div>
+              <p class="xs">Agenda o poți schimba și în timpul ședinței: treci de la un subiect la altul, adaugi subiecte noi sau le redenumești.</p>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 3 · Context din baza de date</h3>
+              <p class="xs">Caut după partener și subiect în Repository și în ședințele din acest modul. Intră în context doar ce bifezi.</p>
+              <div class="row"><button class="btn-sec" type="button" id="btn-db">🔎 Caută în baza de date</button><span class="xs hidden" id="db-status">4 documente găsite</span></div>
+              <ul class="lst hidden" id="found">
+                <li><input type="checkbox" checked><span>Minuta_Ornek_05.11_Kickoff.docx <span class="tag">minută</span></span><span class="w">același partener; capitolul 3 e despre aprobări</span></li>
+                <li><input type="checkbox" checked><span>Ședința 05.11 · Kick-off <span class="tag">transcriere</span></span><span class="w">aprobarea de pe telefon și depozitele, fără decizie</span></li>
+                <li><input type="checkbox" checked><span>Context_Proiect_Ornek.docx <span class="tag">context proiect</span></span><span class="w">nume, funcții, glosar</span></li>
+                <li><input type="checkbox"><span>Scop_CORE_Ornek_v2.docx <span class="tag">document de scop</span></span><span class="w">capitolul Achiziții</span></li>
+              </ul>
+              <div class="row"><input type="text" placeholder="Adaugă din Repository: caută după nume sau cuvânt…" style="flex:1 1 240px; width:auto"><button class="btn-ter" type="button">Caută</button></div>
+              <div class="upload"><p class="e">⬆️</p><p>Trage aici minute, agende, întrebări sau glosare</p><small>sau <b>caută pe calculator</b></small></div>
+              <label class="ck"><input type="checkbox" id="man" checked><span>Manuale Charisma CORE ca context<small>modulele propuse după agendă; le poți schimba</small></span></label>
+              <div class="chips" id="chips"><button type="button" class="chip on">General</button><button type="button" class="chip on">Achiziții</button><button type="button" class="chip on">Depozit</button><button type="button" class="chip">Vânzări</button><button type="button" class="chip">Financiar</button><button type="button" class="chip">Contabilitate</button><button type="button" class="chip">Mijloace fixe</button></div>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 4 · Ședința</h3>
+              <div class="fld"><span class="lbl">Subiect</span><input type="text" value="Fluxul de aprobare și depozitele"></div>
+              <div class="row">
+                <span class="lbl">Limba transcrierii la start</span>
+                <div class="segm" data-segm><button type="button" class="on">Turcă</button><button type="button">Engleză</button><button type="button">Română</button></div>
+              </div>
+              <div class="two">
+                <div class="fld"><span class="lbl">Traducere live în</span><select id="p-tr"><option value="ro">Română</option><option value="en">Engleză</option><option value="tr">Turcă</option><option value="off">Fără traducere</option></select></div>
+                <div class="fld"><span class="lbl">Întrebările propuse, în</span><select><option>Engleză</option><option>Română</option><option>Turcă</option></select></div>
+              </div>
+              <div class="fld"><span class="lbl">Participanți cunoscuți</span><textarea>Daniel T. — TotalSoft
+Dirim — TotalSoft, traducere TR/EN
+Ahmet Yılmaz — manager achiziții
+Elif Kaya — controlling
+Murat Demir — director operațiuni</textarea></div>
+              <div class="row"><span class="lbl">Sunetul</span><label class="ck"><input type="checkbox" checked>Microfonul (sala)</label><label class="ck"><input type="checkbox" checked>Ședința online: Teams, Zoom</label></div>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 5 · Transcrierea</h3>
+              <span class="lbl">Glosar trimis motorului</span>
+              <div class="chips" id="terms"><span class="term">Charisma</span><span class="term">Örnek Gıda</span><span class="term">Ahmet Yılmaz</span><span class="term">Elif Kaya</span><span class="term">Murat Demir</span><span class="term">birim müdürü</span><span class="term">ayran</span><span class="term">CAPEX</span></div>
+              <form class="row" id="termform"><input id="termin" type="text" placeholder="Adaugă un nume sau un termen" style="flex:1 1 220px; width:auto"><button class="btn-ter" type="submit">Adaugă</button></form>
+              <span class="lbl">Ca să fim siguri că se înțelege tot</span>
+              <label class="ck"><input type="checkbox" checked disabled><span>Cuvintele de care motorul nu e sigur se subliniază; un clic le redă din înregistrare<small>mereu activ</small></span></label>
+              <label class="ck"><input type="checkbox" checked><span>Claude verifică sensul la final și marchează ce nu se potrivește în context<small>inclus în costul modelului</small></span></label>
+              <label class="ck dis"><input type="checkbox" disabled><span>A doua transcriere, cu alt motor<small>se adaugă la alpha, dacă la teste scapă greșeli</small></span></label>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 6 · Modelul Claude</h3>
+              <div class="models">
+                <label class="model"><input type="radio" name="model" value="opus" checked><b>Claude Opus 5.5</b><span>modelul site-ului; răspunde mai repede</span></label>
+                <label class="model"><input type="radio" name="model" value="fable"><b>Claude Fable 5.2</b><span>cel mai capabil model Claude; gândește mai mult, poate răspunde mai lent</span></label>
+                <label class="model"><input type="radio" name="model" value="mix"><b>Combinat</b><span>Opus 5.5 în ședință, unde contează viteza; Fable 5.2 pentru fișa partenerului și minută</span></label>
+              </div>
+              <table class="t">
+                <thead><tr><th></th><th>Opus 5.5</th><th>Fable 5.2</th></tr></thead>
+                <tbody>
+                  <tr><td>Viteză în ședință</td><td><span class="plus">+</span> mai rapid</td><td><span class="minus">−</span> mai lent</td></tr>
+                  <tr><td>Calitate</td><td>foarte bună</td><td><span class="plus">+</span> cea mai bună: legături mai fine, raționament mai lung</td></tr>
+                  <tr><td>Preț la 1 milion de tokeni (citit / scris)</td><td>4 $ / 20 $</td><td>8 $ / 40 $</td></tr>
+                  <tr><td>Recitirea contextului</td><td>0,20 $</td><td>0,20 $ (la fel)</td></tr>
+                </tbody>
+              </table>
+              <div class="est" id="est"></div>
+            </div>
+
+            <div class="card">
+              <p class="xs" style="font-size:13px; color:var(--s700)"><b>Ai întrebat participanții dacă se poate înregistra ședința?</b> Pornirea înregistrării înseamnă că ai acordul lor; ora rămâne salvată la ședință.</p>
+              <button class="btn-primary" type="button" id="btn-start">🎙️ Am acordul participanților — pornește înregistrarea</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 2. ÎN ȘEDINȚĂ ================= -->
+        <section class="view on" id="v-live">
+          <datalist id="people"><option value="Daniel T."><option value="Dirim"><option value="Ahmet Yılmaz"><option value="Elif Kaya"><option value="Murat Demir"></datalist>
+          <div class="stack">
+            <div class="card">
+              <div class="live-head">
+                <span class="rec" id="clock">00:51:12</span>
+                <span class="mt">Örnek Gıda <span>· Fluxul de aprobare și depozitele · acord primit la 14:02</span></span>
+                <div class="spacer"></div>
+                <span class="srcs"><span><span class="dot"></span>Microfon</span><span><span class="dot"></span>Sunetul ședinței</span><span class="mpill" id="modelpill">Claude Opus 5.5</span></span>
+                <button class="btn-ter" type="button" id="mark">📌 Marchează momentul</button>
+                <button class="btn-ter" type="button">⏸ Pauză</button>
+                <button class="btn-danger" type="button" id="btn-end">⏹ Încheie ședința</button>
+              </div>
+              <div class="row">
+                <span class="lbl">Limba transcrierii</span>
+                <div class="segm" id="langseg"><button type="button" data-lang="tr" class="on">Turcă<small>la start</small></button><button type="button" data-lang="en">Engleză</button><button type="button" data-lang="ro">Română</button></div>
+                <button class="btn-sec hidden" type="button" id="btn-back">↩ Înapoi la turcă</button>
+              </div>
+              <div class="banner" id="banner"><span class="t">De la 00:48 se vorbește mai mult în <b>engleză</b> (Elif Kaya prezintă matricea de aprobări). Treci transcrierea pe engleză?</span><button class="btn-sec" type="button" id="btn-switch">Treci pe engleză</button><button class="btn-ter" type="button" id="btn-stay">Rămâi pe turcă</button></div>
+              <div class="agrow">
+                <span class="lbl">Subiectul discutat acum</span>
+                <div class="agseg" id="agseg"></div>
+                <button class="btn-ter" type="button" id="ag-add">+ Subiect</button>
+                <button class="btn-ter" type="button" id="ag-edit">✎ Editează agenda</button>
+              </div>
+              <form class="row hidden" id="ag-form"><input id="ag-in" type="text" placeholder="Subiect nou" style="flex:1 1 240px; width:auto"><button class="btn-sec" type="submit">Adaugă</button><button class="btn-ter" type="button" id="ag-addgo">Adaugă și treci la el</button><button class="btn-ter" type="button" id="ag-cancel">Renunță</button></form>
+              <div class="aghint" id="aghint"><span>💡 Se discută despre <b>aprobarea de pe mobil</b>, care nu e în agendă.</span><button class="btn-sec" type="button" id="hint-addgo">Adaugă și treci la el</button><button class="btn-ter" type="button" id="hint-add">Doar adaugă</button><button class="btn-ter" type="button" id="hint-no">Nu</button></div>
+            </div>
+
+            <div class="lgrid">
+              <div class="card np0">
+                <div class="chead">
+                  <h3>Transcriere</h3><span class="playing" id="playing"></span>
+                  <div class="spacer"></div>
+                  <span class="lbl">Traducere în</span>
+                  <select class="fit" id="trsel"><option value="ro">Română</option><option value="en">Engleză</option><option value="tr">Turcă</option><option value="off">Fără traducere</option></select>
+                </div>
+                <div class="colhead" id="colhead"><span></span><span>Original</span><span class="c-tr" id="c-tr">Traducere în română · Soniox, instant</span></div>
+                <div class="transcript" id="transcript">
+                  <div class="seg" id="s-1240" data-src="tr" data-ro="Pentru depozitul nou din Ankara vrem să urmărim stocul separat." data-en="For the new warehouse in Ankara, we want to track stock separately."><div class="tm">00:12:40</div><div><div class="who"><span class="spkl" data-spk="3"></span><span class="lg tr">TR</span></div><div class="say">Ankara'daki yeni depo için stok takibini ayrı yapmak istiyoruz.</div></div><div class="trn"></div></div>
+                  <div class="gap">··· 38 de intervenții ···</div>
+                  <div class="switchline">— Subiect: Fluxul de aprobare a achizițiilor, de la 00:45:50 —</div>
+                  <div class="seg other" data-src="en" data-ro="Ne puteți explica pas cu pas cum se aprobă astăzi o cerere de achiziție?" data-tr="Bugün bir satın alma talebinin nasıl onaylandığını adım adım anlatabilir misiniz?"><div class="tm">00:46:02</div><div><div class="who"><span class="spkl" data-spk="1"></span><span class="lg en">EN</span><span class="ol">altă limbă</span></div><div class="say">Could you walk us through how a purchase request gets approved today?</div></div><div class="trn"></div></div>
+                  <div class="seg" data-src="tr" data-ro="Acum cererile de achiziție se aprobă pe e-mail. Întâi aprobă managerul de departament, apoi managerul de achiziții." data-en="Right now purchase requests are approved by e-mail. First the department manager approves, then the purchasing manager."><div class="tm">00:46:11</div><div><div class="who"><span class="spkl" data-spk="2"></span><span class="lg tr">TR</span></div><div class="say">Şu anda satın alma talepleri e-posta ile onaylanıyor. Önce birim müdürü, sonra satın alma müdürü onaylıyor.</div></div><div class="trn"></div></div>
+                  <div class="seg other" data-src="en" data-ro="Deci acum aprobările se fac pe e-mail: întâi managerul de departament, apoi achizițiile." data-tr="Yani bugün onaylar e-postayla yapılıyor: önce birim müdürü, sonra satın alma."><div class="tm">00:46:20</div><div><div class="who"><span class="spkl" data-spk="5"></span><span class="lg en">EN</span><span class="ol">altă limbă</span></div><div class="say">So today approvals go by e-mail: the department manager first, then purchasing.</div></div><div class="trn"></div></div>
+                  <div class="seg" id="s-4640" data-src="tr" data-ro="Dacă se depășește bugetul, aprobă și directorul general. Limita e, cred, 50 de mii de lire." data-en="If the budget is exceeded, the general manager also approves. The limit is 50 thousand lira, I think."><div class="tm">00:46:40</div><div><div class="who"><span class="spkl" data-spk="3"></span><span class="lg tr">TR</span></div><div class="say">Bütçe aşılırsa genel müdür de onaylıyor. Limit sanırım <span class="low" data-at="00:46:44" title="motorul nu e sigur · clic ca să asculți">50 bin</span> lira.</div></div><div class="trn"></div></div>
+                  <div class="seg" data-src="tr" data-ro="Aceeași aprobare ar trebui să existe și la transferurile între depozite, mai ales pentru depozitul din Ankara." data-en="Warehouse transfers should have the same approval too, especially for the Ankara warehouse."><div class="tm">00:47:31</div><div><div class="who"><span class="spkl" data-spk="2"></span><span class="lg tr">TR</span></div><div class="say">Depo transferleri için de aynı onay olmalı, özellikle Ankara deposu için.</div></div><div class="trn"></div></div>
+                  <div class="seg" id="s-4755" data-src="tr" data-ro="Pentru managerii din teren, aprobarea de pe mobil e obligatorie." data-en="For the field managers, mobile approval is a must."><div class="tm">00:47:55</div><div><div class="who"><span class="spkl" data-spk="4"></span><span class="lg tr">TR</span></div><div class="say">Saha müdürleri için mobil onay şart.</div></div><div class="trn"></div></div>
+                  <div class="seg other" data-src="ro" data-en="Note: approval by phone comes up for the second time." data-tr="Not al: telefondan onay konusu ikinci kez gündeme geliyor."><div class="tm">00:48:10</div><div><div class="who"><span class="spkl" data-spk="1" data-org="către Dirim"></span><span class="lg ro">RO</span><span class="ol">altă limbă</span></div><div class="say">Notează: aprobarea de pe telefon apare a doua oară.</div></div><div class="trn"></div></div>
+                  <div class="seg other" data-src="en" data-ro="Vă arăt matricea de aprobări pe care o folosim acum; e mai ușor în engleză." data-tr="Bugün kullandığımız onay matrisini paylaşayım, İngilizce daha kolay."><div class="tm">00:48:52</div><div><div class="who"><span class="spkl" data-spk="3"></span><span class="lg en">EN</span><span class="ol">altă limbă</span></div><div class="say">Let me share the approval matrix we use today, it's easier in English.</div></div><div class="trn"></div></div>
+                  <div class="seg other" data-src="en" data-ro="Până la zece mii de lire ajunge managerul de departament. Peste această sumă aprobă și achizițiile." data-tr="On bin liraya kadar birim müdürü yeterli. Bunun üzerinde satın alma da onaylıyor."><div class="tm">00:49:20</div><div><div class="who"><span class="spkl" data-spk="3"></span><span class="lg en">EN</span><span class="ol">altă limbă</span></div><div class="say">Up to ten thousand lira, the department manager is enough. Above that, purchasing also approves.</div></div><div class="trn"></div></div>
+                  <div class="seg other" id="s-4940" data-src="en" data-ro="Pardon: managerul de departament aprobă până la zece mii inclusiv." data-tr="Pardon: birim müdürü on bine kadar, on bin dahil onaylıyor."><div class="tm">00:49:40</div><div><div class="who"><span class="spkl" data-spk="6"></span><span class="lg en">EN</span><span class="ol">altă limbă</span></div><div class="say">Sorry: the department manager approves up to ten thousand, inclusive.</div></div><div class="trn"></div></div>
+                  <div class="seg other" data-src="en" data-ro="Și peste cincizeci de mii, directorul general?" data-tr="Elli binin üzerinde ise genel müdür mü?"><div class="tm">00:50:41</div><div><div class="who"><span class="spkl" data-spk="1"></span><span class="lg en">EN</span><span class="ol">altă limbă</span></div><div class="say">And above fifty thousand, the general manager?</div></div><div class="trn"></div></div>
+                  <div class="seg other live" data-src="en" data-ro="Da, dar pentru proiectele de investiții trebuie să aprobe și consiliul de administrație…" data-tr="Evet, ama yatırım projelerinde yönetim kurulunun da onaylaması gerekiyor…"><div class="tm">00:51:05</div><div><div class="who"><span class="spkl" data-spk="3"></span><span class="lg en">EN</span><span class="ol">altă limbă</span></div><div class="say">Yes, but for investment projects the board also has to approve</div></div><div class="trn"></div></div>
+                </div>
+                <p class="xs foot">Traducerea e pentru urmărire; minuta se scrie din original. Subliniat punctat = motorul nu e sigur, clic ca să asculți. Codul V1, V2… de lângă nume duce la lista de vorbitori.</p>
+              </div>
+
+              <div class="card np0">
+                <div class="chead">
+                  <h3>Asistent</h3><div class="spacer"></div>
+                  <div class="segm" id="tabs"><button type="button" data-tab="t-rel" class="on">Corelări<span class="count" id="relcount">6</span></button><button type="button" data-tab="t-spk">Vorbitori<span class="count" id="spkcount">2</span></button><button type="button" data-tab="t-chat">Discuție</button><button type="button" data-tab="t-min">Pentru minută</button></div>
+                </div>
+                <div class="tabpane on" id="t-rel">
+                  <div class="sug k-who"><div class="kind">Cine vorbește</div><div class="why">Vorbitorul 4 s-a prezentat la 00:03:10: „Ben Murat Demir, operasyon direktörüyüm.”</div>
+                    <div class="acts"><button data-act="usename" data-spk="4" data-name="Murat Demir">Folosește numele „Murat Demir”</button><button data-act="tab" data-tab="t-spk">Vezi vorbitorii</button><button data-act="drop">Nu</button></div></div>
+                  <div class="sug k-rel"><div class="kind">Se leagă de ce s-a spus azi</div><div class="why">Ahmet vrea aceeași aprobare și la transferurile spre depozitul din Ankara. La 00:12:40, Elif spusese că depozitul nou trebuie urmărit separat.</div>
+                    <div class="q"><b>Întrebare propusă:</b> Should transfers to the new Ankara warehouse go through the same approval levels as purchases?</div>
+                    <div class="acts"><button data-act="goto" data-target="s-1240">Du-mă la 00:12:40</button><button data-act="copy">Copiază întrebarea</button><button data-act="note" data-into="open">Punct deschis</button><button data-act="drop">Ignoră</button></div></div>
+                  <div class="sug k-prev"><div class="kind">Nu se potrivește cu minuta anterioară</div><div class="why">În minuta din 05.11 (cap. 3.2), pragul pentru directorul general era 100.000 TRY. Azi s-a spus 50.000.</div>
+                    <div class="q"><b>Întrebare propusă:</b> On 5 November we noted 100,000 TRY as the General Manager threshold; today we heard 50,000. Which one applies?</div>
+                    <div class="acts"><button data-act="goto" data-target="s-4640">Du-mă la 00:46:40</button><button data-act="copy">Copiază întrebarea</button><button data-act="note" data-into="open">Punct deschis</button><button data-act="drop">Ignoră</button></div></div>
+                  <div class="sug k-hist"><div class="kind">A mai apărut într-o discuție anterioară</div><div class="why">Aprobarea de pe telefon s-a cerut și la kick-off (05.11, la 00:31:10), fără o decizie. Revine acum, la 00:47:55.</div>
+                    <div class="acts"><button data-act="goto" data-target="s-4755">Du-mă la 00:47:55</button><button data-act="note" data-into="open">Punct deschis</button><button data-act="drop">Ignoră</button></div></div>
+                  <div class="sug k-man"><div class="kind">Manual Charisma</div><div class="why">Fluxul trece în Charisma CORE prin „Cerere de aprovizionare”, apoi „Comanda furnizor”. Manualul CORE nu descrie aprobări pe praguri de valoare.</div>
+                    <div class="acts"><button data-act="note" data-into="open" data-prefix="[DE CONFIRMAT INTERN] ">Notează: de confirmat intern</button><button data-act="drop">Ignoră</button></div></div>
+                  <div class="sug k-clar"><div class="kind">De clarificat</div><div class="why">Nu s-a spus cine aprobă când lipsește managerul de departament.</div>
+                    <div class="q"><b>Întrebare propusă:</b> Who approves when the department manager is absent? Is there a delegation rule?</div>
+                    <div class="acts"><button data-act="copy">Copiază întrebarea</button><button data-act="note" data-into="open">Punct deschis</button><button data-act="drop">Ignoră</button></div></div>
+                </div>
+                <div class="tabpane" id="t-spk">
+                  <p class="xs" style="margin-bottom:10px">Codurile V1, V2… le dă motorul, în ordinea în care apare fiecare voce, și rămân aceleași de fiecare dată când vorbește omul. Numele apar doar dacă cineva s-a prezentat sau îl pui tu, și se aplică peste tot: transcriere, corelări, minută.</p>
+                  <div id="spklist"></div>
+                  <p class="xs">Vocea nu se păstrează ca amprentă: legătura dintre cod și nume ține doar de această ședință.</p>
+                </div>
+                <div class="tabpane" id="t-chat">
+                  <div class="chat" id="chat">
+                    <div class="msg me">Ce a spus Ahmet despre depozite?</div>
+                    <div class="msg ai">Că transferurile între depozite trebuie să treacă prin aceeași aprobare ca achizițiile, mai ales cele spre depozitul din Ankara. Se leagă de ce a spus Elif la 00:12:40.<div class="ref">00:47:31 · 00:12:40</div></div>
+                  </div>
+                  <div class="quick"><button type="button">Rezumă ultimele 10 minute</button><button type="button">Ce n-am discutat din agendă?</button></div>
+                  <form class="ask" id="askform"><input id="askin" type="text" placeholder="Scrie o întrebare (doar tu vezi discuția)" autocomplete="off"><button class="btn-primary" type="submit">Trimite</button></form>
+                </div>
+                <div class="tabpane" id="t-min">
+                  <p class="mh" style="margin-top:0">Decizii</p><ol class="mlist" id="m-dec"><li>Fluxul actual de aprobare are trei niveluri. <span class="tg">00:46:11</span></li></ol>
+                  <p class="mh">Acțiuni</p><ol class="mlist" id="m-act"><li>Client: trimite matricea de aprobări prezentată azi. <span class="tg">00:49:30</span></li></ol>
+                  <p class="mh">Puncte deschise</p><ol class="mlist" id="m-open"></ol>
+                  <p class="mh">Momente marcate</p><ol class="mlist" id="m-mark"></ol>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="v-after">
+          <div class="stack">
+            <div class="ok-panel"><span class="e">✅</span><div><p class="t">Ședința s-a încheiat · 01:24:37</p><small>Înregistrarea și transcrierea sunt salvate în dosarul partenerului Örnek Gıda.</small></div></div>
+            <div class="kpis"><div class="kpi"><b>4</b><span>decizii</span></div><div class="kpi"><b>6</b><span>acțiuni</span></div><div class="kpi"><b>5</b><span>puncte deschise</span></div><div class="kpi"><b>6</b><span>locuri de verificat</span></div></div>
+
+            <div class="card">
+              <h3>Pasul 1 · Verificările de la final</h3>
+              <div class="chk"><span>Transcrierea finală, pe înregistrarea completă (separă vocile mai sigur decât varianta live)</span><span class="s">gata · 2 min</span></div>
+              <div class="chk"><span>Cuvinte de care motorul nu e sigur</span><span class="s">5 marcate</span></div>
+              <div class="chk"><span>Claude a verificat sensul</span><span class="s">2 locuri</span></div>
+              <div class="chk"><span>A doua transcriere, cu alt motor</span><span class="s off">task separat</span></div>
+              <div class="chk"><span>Ai și transcrierea din Teams? Iau din ea numele celor conectați de pe contul lor <span class="tag">opțional</span></span><button class="btn-ter" type="button">Încarcă VTT</button></div>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 2 · Vorbitorii și subiectele</h3>
+              <p class="xs">Numele din ședință trec pe transcrierea finală după timp. Ce rămâne nenumit apare în minută ca „Vorbitor N”.</p>
+              <table class="t"><thead><tr><th>Cod</th><th>Nume</th><th>Cum</th></tr></thead><tbody id="after-spk"></tbody></table>
+              <span class="lbl">Subiectele discutate, după agenda din ședință</span>
+              <ul class="tl">
+                <li><span>Fluxul de aprobare a achizițiilor</span><span class="tm2">00:45:50–00:53:10 · 01:12:05–01:15:40</span></li>
+                <li><span>Aprobarea de pe mobil <span class="tag">adăugat în ședință</span></span><span class="tm2">00:53:10–01:01:30</span></li>
+                <li><span>Mai multe depozite și transferuri</span><span class="tm2">01:01:30–01:12:05</span></li>
+                <li><span>Loturi și termene de valabilitate</span><span class="tm2 np">nediscutat → punct deschis</span></li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 3 · De verificat înainte de minută</h3>
+              <div class="rev"><em>00:46:44 · motorul nesigur</em> „50 bin”: ascultă.</div>
+              <div class="rev"><em>00:58:30 · nu are sens în context</em> „kapax bütçesi”, probabil „CAPEX bütçesi” [DEDUCȚIE].</div>
+              <div class="rev"><em>01:10:40 · suprapunere</em> doi vorbitori în același timp.</div>
+              <p class="xs">Fiecare loc deschide înregistrarea exact în acel moment.</p>
+            </div>
+
+            <div class="card">
+              <h3>Pasul 4 · Opțiuni minută</h3>
+              <div class="row">
+                <span class="lbl">Limba minutei</span><div class="segm" data-segm><button type="button" class="on">Română</button><button type="button">English</button></div>
+                <span class="xs">Structura</span><div class="segm" data-segm><button type="button" class="on">Standard F.05</button><button type="button">Capitole Fit-Gap</button></div>
+                <span class="xs">Detaliu</span><div class="segm" data-segm><button type="button">Standard</button><button type="button" class="on">Complet</button></div>
+              </div>
+              <label class="ck"><input type="checkbox" checked><span>Capitolele urmează subiectele din agendă, cu tot ce s-a spus la fiecare, chiar dacă discuția a revenit la el</span></label>
+              <label class="ck"><input type="checkbox" checked><span>Marchează pentru revizie ce nu e spus explicit: <b>[DEDUCȚIE], [COMPLETARE], [CLARIFICARE NEEDED]</b> (cu ora din înregistrare)</span></label>
+              <div class="row"><span class="lbl">Model</span><select class="fit" id="genmodel"><option value="opus">Claude Opus 5.5</option><option value="fable">Claude Fable 5.2</option></select><span class="xs">minuta se scrie din transcrierea originală, nu din traducere</span></div>
+              <button class="btn-primary" type="button">✨ Generează minuta</button>
+            </div>
+
+            <div class="card">
+              <h3>Ședința salvată</h3>
+              <div class="kv">
+                <div><b>Unde</b><span>Örnek Gıda › 12.11 · Fluxul de aprobare și depozitele</span></div>
+                <div><b>La următoarea ședință</b><span>apare în „Context din baza de date”</span></div>
+                <div><b>Acordul de înregistrare</b><span>confirmat la 14:02</span></div>
+                <div><b>Înregistrarea</b><span>păstrată până ștergi ședința</span></div>
+              </div>
+              <div class="row"><button class="btn-danger" type="button" id="btn-del">🗑 Șterge ședința</button><span class="xs hidden" id="del-note">Se șterg înregistrarea, transcrierea, discuția și minutele. Confirmi?</span></div>
+            </div>
+          </div>
+        </section>
+
+        <p class="mock-note">Mockup static, cu date fictive, în tema site-ului. În mockup, etapele de sus se pot apăsa; în aplicație arată unde ești.</p>
+      </div>
+    </main>
+  </div>
+  <div class="ts-stripe"></div>
+</div>
+
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var NAMES = { ro: 'română', en: 'engleză', tr: 'turcă' };
+  var ORDER = ['v-prep', 'v-live', 'v-after'];
+  var ME = 'Daniel T.';
+
+  function show(id) {
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === id); });
+    $('page').classList.toggle('wide', id === 'v-live');
+    var cur = ORDER.indexOf(id);
+    document.querySelectorAll('#etape .pill').forEach(function (p, i) {
+      p.className = 'pill ' + (i < cur ? 'done' : i === cur ? 'active' : 'todo');
+      p.querySelector('span').textContent = i < cur ? '✓' : String(i + 1);
+    });
+    document.querySelectorAll('#etape .ln').forEach(function (l, i) { l.classList.toggle('on', i + 1 <= cur); });
+    window.scrollTo(0, 0);
+    var m = document.querySelector('main'); if (m) m.scrollTop = 0;
+  }
+  document.querySelectorAll('#etape .pill').forEach(function (p) { p.addEventListener('click', function () { show(p.dataset.view); }); });
+  $('btn-start').addEventListener('click', function () { show('v-live'); });
+  $('btn-end').addEventListener('click', function () { show('v-after'); });
+
+  document.querySelectorAll('[data-segm]').forEach(function (g) {
+    g.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { g.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); }); });
+  });
+
+  // ---------- Pregătire ----------
+  $('btn-how').addEventListener('click', function () { var h = $('how'); h.classList.toggle('hidden'); this.textContent = h.classList.contains('hidden') ? 'Arată' : 'Ascunde'; });
+  function reveal(btn, ids) {
+    var t = btn.textContent; btn.disabled = true; btn.textContent = 'Caut…';
+    setTimeout(function () { btn.disabled = false; btn.textContent = t.replace('Caută', 'Caută din nou'); ids.forEach(function (i) { $(i).classList.remove('hidden'); }); }, 800);
+  }
+  $('btn-search').addEventListener('click', function () { reveal(this, ['search-status', 'sheet']); });
+  $('btn-db').addEventListener('click', function () { reveal(this, ['db-status', 'found']); });
+  $('btn-calib').addEventListener('click', function () { $('topics').classList.remove('hidden'); });
+  $('termform').addEventListener('submit', function (e) {
+    e.preventDefault(); var v = $('termin').value.trim(); if (!v) return;
+    var t = document.createElement('span'); t.className = 'term'; t.textContent = v; $('terms').appendChild(t); $('termin').value = '';
+  });
+  document.querySelectorAll('#chips .chip').forEach(function (c) { c.addEventListener('click', function () { c.classList.toggle('on'); }); });
+  $('man').addEventListener('change', function (e) { $('chips').classList.toggle('hidden', !e.target.checked); });
+
+  var COST = { opus: [7, 10], fable: [11, 17], mix: [9, 14] };
+  function model() { var r = document.querySelector('input[name=model]:checked'); return r ? r.value : 'opus'; }
+  function updateEst() {
+    var m = model(), c = COST[m], tr = $('p-tr').value !== 'off';
+    $('est').innerHTML = 'Estimare pentru o ședință de 1,5 ore: <b>~' + c[0] + '–' + c[1] + ' $</b>' + (tr ? ' + ~0,10 $ traducerea Soniox' : '') + '. Se măsoară la alpha.';
+    $('modelpill').textContent = m === 'fable' ? 'Claude Fable 5.2' : 'Claude Opus 5.5';
+    $('genmodel').value = m === 'opus' ? 'opus' : 'fable';
+  }
+  document.querySelectorAll('input[name=model]').forEach(function (r) { r.addEventListener('change', updateEst); });
+  $('p-tr').addEventListener('change', function () { $('trsel').value = this.value; fillTr(this.value); updateEst(); });
+
+  // ---------- Transcriere: traducere ----------
+  var transcript = $('transcript');
+  function fillTr(target) {
+    var off = target === 'off';
+    transcript.classList.toggle('no-tr', off); $('colhead').classList.toggle('no-tr', off);
+    if (off) return;
+    $('c-tr').textContent = 'Traducere în ' + NAMES[target] + ' · Soniox, instant';
+    document.querySelectorAll('#transcript .seg').forEach(function (sg) {
+      var c = sg.querySelector('.trn'); if (!c) return;
+      if (sg.dataset.src === target) { c.textContent = '— deja în ' + NAMES[target]; c.classList.add('same'); }
+      else { c.textContent = sg.dataset[target] || ''; c.classList.remove('same'); }
+    });
+  }
+  $('trsel').addEventListener('change', function () { fillTr(this.value); $('p-tr').value = this.value; updateEst(); });
+
+  document.querySelectorAll('.low').forEach(function (w) {
+    w.addEventListener('click', function () {
+      $('playing').textContent = '▶ ar reda înregistrarea de la ' + w.dataset.at + ' (mockup)';
+      var sg = w.closest('.seg'); sg.classList.add('flash'); setTimeout(function () { sg.classList.remove('flash'); }, 1600);
+    });
+  });
+
+  // ---------- Ceas ----------
+  var s = 51 * 60 + 12, clock = $('clock');
+  function fmt(x) { var h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), q = x % 60; return [h, m, q].map(function (n) { return String(n).padStart(2, '0'); }).join(':'); }
+  setInterval(function () { s++; clock.textContent = fmt(s); }, 1000);
+  function line(text) { var d = document.createElement('div'); d.className = 'switchline'; d.textContent = text; transcript.appendChild(d); d.scrollIntoView({ block: 'nearest' }); }
+
+  // ---------- Limba transcrierii ----------
+  var initial = 'tr', current = 'tr';
+  function setLang(code) {
+    if (code === current) return;
+    current = code;
+    document.querySelectorAll('#langseg button').forEach(function (b) { b.classList.toggle('on', b.dataset.lang === code); });
+    $('btn-back').classList.toggle('hidden', code === initial);
+    $('banner').classList.add('hidden');
+    line(code === initial ? '— transcrierea înapoi pe turcă, de la ' + fmt(s) + ' —' : '— transcrierea pe ' + NAMES[code] + ', de la ' + fmt(s) + ' —');
+  }
+  document.querySelectorAll('#langseg button').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.lang); }); });
+  $('btn-switch').addEventListener('click', function () { setLang('en'); });
+  $('btn-stay').addEventListener('click', function () { $('banner').classList.add('hidden'); });
+  $('btn-back').addEventListener('click', function () { setLang(initial); });
+
+  // ---------- Agenda în ședință ----------
+  var topics = [
+    { t: 'Fluxul de aprobare a achizițiilor', st: 'cur' },
+    { t: 'Mai multe depozite și transferuri', st: 'todo' },
+    { t: 'Loturi și termene de valabilitate', st: 'todo' }
+  ];
+  var editing = false;
+  function renderAgenda() {
+    var box = $('agseg'); box.innerHTML = '';
+    topics.forEach(function (tp, i) {
+      if (editing) {
+        var w = document.createElement('span'); w.className = 'agedit';
+        var inp = document.createElement('input'); inp.type = 'text'; inp.value = tp.t;
+        inp.addEventListener('input', function () { tp.t = inp.value; });
+        w.appendChild(inp);
+        if (tp.st === 'todo') {
+          var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.title = 'Scoate subiectul';
+          x.addEventListener('click', function () { topics.splice(i, 1); renderAgenda(); });
+          w.appendChild(x);
+        }
+        box.appendChild(w);
+        return;
+      }
+      var b = document.createElement('button'); b.type = 'button';
+      b.className = 'agt' + (tp.st === 'cur' ? ' cur' : tp.st === 'done' ? ' done' : '');
+      b.textContent = (tp.st === 'done' ? '✓ ' : '') + tp.t + (tp.added ? ' · nou' : '');
+      b.title = tp.st === 'cur' ? 'Subiectul discutat acum' : 'Treci la acest subiect';
+      b.addEventListener('click', function () { goTopic(i); });
+      box.appendChild(b);
+    });
+  }
+  function goTopic(i) {
+    if (!topics[i] || topics[i].st === 'cur') return;
+    topics.forEach(function (tp) { if (tp.st === 'cur') tp.st = 'done'; });
+    topics[i].st = 'cur';
+    line('— Subiect: ' + topics[i].t + ', de la ' + fmt(s) + ' —');
+    renderAgenda();
+  }
+  function addTopic(name, go) {
+    name = (name || '').trim(); if (!name) return;
+    topics.push({ t: name, st: 'todo', added: true });
+    renderAgenda();
+    if (go) goTopic(topics.length - 1);
+  }
+  $('ag-add').addEventListener('click', function () { $('ag-form').classList.remove('hidden'); $('ag-in').focus(); });
+  $('ag-form').addEventListener('submit', function (e) { e.preventDefault(); addTopic($('ag-in').value, false); $('ag-in').value = ''; $('ag-form').classList.add('hidden'); });
+  $('ag-addgo').addEventListener('click', function () { addTopic($('ag-in').value, true); $('ag-in').value = ''; $('ag-form').classList.add('hidden'); });
+  $('ag-cancel').addEventListener('click', function () { $('ag-form').classList.add('hidden'); });
+  $('ag-edit').addEventListener('click', function () { editing = !editing; this.textContent = editing ? '✓ Gata' : '✎ Editează agenda'; renderAgenda(); });
+  $('hint-addgo').addEventListener('click', function () { addTopic('Aprobarea de pe mobil', true); $('aghint').classList.add('hidden'); });
+  $('hint-add').addEventListener('click', function () { addTopic('Aprobarea de pe mobil', false); $('aghint').classList.add('hidden'); });
+  $('hint-no').addEventListener('click', function () { $('aghint').classList.add('hidden'); });
+
+  // ---------- Vorbitorii ----------
+  var COLORS = { 1: '#142b8c', 2: '#00849a', 3: '#6c4ba6', 4: '#b45309', 5: '#007a3e', 6: '#e31e24' };
+  var SPK = {
+    1: { name: 'Daniel T.', org: 'TotalSoft', src: 'microfon', n: 14, first: '00:00:12', how: 'tu („Sunt eu”)' },
+    2: { name: 'Ahmet Yılmaz', org: 'client', src: 'online', n: 22, first: '00:02:15', how: 's-a prezentat la 00:02:15' },
+    3: { name: 'Elif Kaya', org: 'client', src: 'online', n: 18, first: '00:04:40', how: 'numită de tine' },
+    4: { name: '', org: 'client', src: 'online', n: 3, first: '00:03:10', sug: 'Murat Demir', sugText: 's-a prezentat la 00:03:10: „Ben Murat Demir, operasyon direktörüyüm.”' },
+    5: { name: 'Dirim', org: 'TotalSoft', src: 'microfon', n: 31, first: '00:01:05', how: 's-a prezentat la 00:01:05' },
+    6: { name: '', org: '', src: 'online', n: 2, first: '00:49:40', merge: 3, mergeText: 'vocea seamănă cu V3; poate fi aceeași persoană, despărțită de motor în două.' }
+  };
+  var merged = {};
+  function eff(k) { return merged[k] || k; }
+  function label(k) { var s2 = SPK[eff(k)]; return s2.name ? s2.name : 'Vorbitor ' + eff(k); }
+  function flashRow(k) { var row = $('vrow-' + k); if (row) { row.scrollIntoView({ block: 'nearest' }); row.classList.add('flash'); setTimeout(function () { row.classList.remove('flash'); }, 1600); } }
+
+  function renderLabels() {
+    document.querySelectorAll('.spkl').forEach(function (el) {
+      var k = eff(+el.dataset.spk), sp = SPK[k];
+      el.innerHTML = '';
+      var dot = document.createElement('span'); dot.className = 'sd'; dot.style.background = COLORS[k]; el.appendChild(dot);
+      var nm = document.createElement('span'); nm.className = sp.name ? 'nm' : 'nm unk'; nm.textContent = label(k); el.appendChild(nm);
+      var org = el.dataset.org || (sp.name ? sp.org : '');
+      if (org) { var o = document.createElement('span'); o.className = 'org'; o.textContent = ' · ' + org; el.appendChild(o); }
+      var c = document.createElement('button'); c.type = 'button'; c.className = 'code'; c.textContent = 'V' + k; c.title = 'Vezi în lista de vorbitori';
+      c.addEventListener('click', function () { openTab('t-spk'); flashRow(k); });
+      el.appendChild(c);
+    });
+  }
+  function renderList() {
+    var box = $('spklist'); box.innerHTML = '';
+    Object.keys(SPK).forEach(function (key) {
+      var k = +key; if (merged[k]) return;
+      var sp = SPK[k];
+      var row = document.createElement('div'); row.className = 'vrow'; row.id = 'vrow-' + k;
+      var badge = document.createElement('div'); badge.className = 'vcode'; badge.style.background = COLORS[k]; badge.textContent = 'V' + k; row.appendChild(badge);
+      var body = document.createElement('div'); body.className = 'vbody';
+      var ln = document.createElement('div'); ln.className = 'vline';
+      var inp = document.createElement('input'); inp.type = 'text'; inp.value = sp.name; inp.placeholder = 'Vorbitor ' + k + ' — scrie numele'; inp.setAttribute('list', 'people');
+      inp.addEventListener('change', function () { sp.name = inp.value.trim(); sp.how = sp.name ? 'numit de tine' : ''; renderSpeakers(); });
+      ln.appendChild(inp);
+      if (!sp.name) {
+        var me = document.createElement('button'); me.type = 'button'; me.className = 'btn-ter'; me.textContent = 'Sunt eu';
+        me.addEventListener('click', function () { sp.name = ME; sp.how = 'tu („Sunt eu”)'; renderSpeakers(); });
+        ln.appendChild(me);
+      }
+      var play = document.createElement('button'); play.type = 'button'; play.className = 'btn-ter'; play.textContent = '▶ Ascultă';
+      play.addEventListener('click', function () { $('playing').textContent = '▶ ar reda câteva secunde din vocea V' + k + ' (mockup)'; });
+      ln.appendChild(play);
+      body.appendChild(ln);
+      var meta = document.createElement('div'); meta.className = 'vmeta';
+      meta.textContent = (sp.src === 'microfon' ? 'microfon (sală)' : 'online') + ' · ' + sp.n + ' intervenții · prima dată la ' + sp.first + (sp.name && sp.how ? ' · ' + sp.how : '');
+      body.appendChild(meta);
+      if (!sp.name && sp.sug) {
+        var sg = document.createElement('div'); sg.className = 'vsug';
+        var t = document.createElement('span'); t.textContent = sp.sugText; sg.appendChild(t);
+        var u = document.createElement('button'); u.type = 'button'; u.className = 'btn-sec'; u.textContent = 'Folosește „' + sp.sug + '”';
+        u.addEventListener('click', function () { sp.name = sp.sug; sp.how = 's-a prezentat la ' + sp.first; renderSpeakers(); });
+        sg.appendChild(u); body.appendChild(sg);
+      }
+      if (sp.merge) {
+        var mg = document.createElement('div'); mg.className = 'vmerge';
+        var mt = document.createElement('span'); mt.textContent = 'V' + k + ': ' + sp.mergeText; mg.appendChild(mt);
+        var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'btn-sec'; mb.textContent = 'Unește cu V' + sp.merge + ' (' + label(sp.merge) + ')';
+        mb.addEventListener('click', function () { merged[k] = sp.merge; SPK[sp.merge].n += sp.n; renderSpeakers(); });
+        var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'btn-ter'; nb.textContent = 'Nu, e altcineva';
+        nb.addEventListener('click', function () { sp.merge = 0; renderSpeakers(); });
+        mg.appendChild(mb); mg.appendChild(nb); body.appendChild(mg);
+      }
+      row.appendChild(body); box.appendChild(row);
+    });
+  }
+  function renderAfter() {
+    var tb = $('after-spk'); if (!tb) return; tb.innerHTML = '';
+    Object.keys(SPK).forEach(function (key) {
+      var k = +key; if (merged[k]) return; var sp = SPK[k];
+      var inc = Object.keys(merged).filter(function (m) { return merged[m] === k; }).map(function (m) { return 'V' + m; });
+      var tr = document.createElement('tr');
+      [('V' + k + (inc.length ? ' (+' + inc.join(', ') + ')' : '')), (sp.name || 'nenumit: apare „Vorbitor ' + k + '” în minută'), (sp.name ? sp.how : '')].forEach(function (txt, i) {
+        var td = document.createElement('td'); td.textContent = txt; if (i === 1 && !sp.name) td.className = 'np'; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+  }
+  function renderSpeakers() {
+    renderLabels(); renderList(); renderAfter();
+    var n = 0; Object.keys(SPK).forEach(function (k) { if (!merged[k] && !SPK[k].name) n++; });
+    var b = $('spkcount'); b.textContent = n; b.style.display = n ? '' : 'none';
+  }
+
+  // ---------- File asistent ----------
+  function openTab(id) {
+    document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.tab === id); });
+    document.querySelectorAll('.tabpane').forEach(function (p) { p.classList.toggle('on', p.id === id); });
+  }
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { openTab(b.dataset.tab); }); });
+
+  // ---------- Corelări ----------
+  var counter = $('relcount');
+  function recount() { var n = document.querySelectorAll('.sug:not(.done):not(.gone)').length; counter.textContent = n; counter.style.display = n ? '' : 'none'; }
+  document.querySelectorAll('.sug [data-act]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var card = b.closest('.sug'), act = b.dataset.act;
+      if (act === 'goto') {
+        var seg = $(b.dataset.target);
+        if (seg) { seg.scrollIntoView({ block: 'center', behavior: 'smooth' }); seg.classList.add('flash'); setTimeout(function () { seg.classList.remove('flash'); }, 1600); }
+      } else if (act === 'usename') {
+        var k = +b.dataset.spk; SPK[k].name = b.dataset.name; SPK[k].how = 's-a prezentat la ' + SPK[k].first; renderSpeakers();
+        card.classList.add('done'); b.textContent = 'Numit'; b.classList.add('ok');
+      } else if (act === 'tab') {
+        openTab(b.dataset.tab);
+      } else if (act === 'copy') {
+        var q = card.querySelector('.q'); var text = q ? q.textContent.replace(/^Întrebare propusă:\s*/, '') : '';
+        try { navigator.clipboard.writeText(text); } catch (e) {}
+        b.textContent = 'Copiat'; b.classList.add('ok');
+      } else if (act === 'note') {
+        var li = document.createElement('li');
+        li.innerHTML = (b.dataset.prefix || '') + card.querySelector('.why').textContent + ' <span class="tg">din corelări</span>';
+        $('m-' + b.dataset.into).appendChild(li);
+        card.classList.add('done'); b.textContent = 'Notat'; b.classList.add('ok');
+      } else if (act === 'drop') {
+        card.classList.add('gone'); setTimeout(function () { card.remove(); recount(); }, 260);
+      }
+      recount();
+    });
+  });
+
+  $('mark').addEventListener('click', function () {
+    var cur = topics.filter(function (tp) { return tp.st === 'cur'; })[0];
+    var li = document.createElement('li'); li.innerHTML = 'Moment marcat <span class="tg">' + clock.textContent + (cur ? ' · ' + cur.t : '') + '</span>';
+    $('m-mark').appendChild(li);
+    var self = this; self.textContent = '📌 Marcat ✓'; setTimeout(function () { self.textContent = '📌 Marchează momentul'; }, 1500);
+  });
+
+  var chat = $('chat');
+  function addMsg(text, who) { var d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text; chat.appendChild(d); d.scrollIntoView({ block: 'nearest' }); }
+  function ask(text) { if (!text) return; addMsg(text, 'me'); setTimeout(function () { addMsg('(mockup) În aplicație răspunde Claude, din transcrierea de până acum, agenda și documentele bifate.', 'ai'); }, 350); }
+  $('askform').addEventListener('submit', function (e) { e.preventDefault(); var i = $('askin'); ask(i.value.trim()); i.value = ''; });
+  document.querySelectorAll('.quick button').forEach(function (b) { b.addEventListener('click', function () { ask(b.textContent); }); });
+  $('btn-del').addEventListener('click', function () { $('del-note').classList.remove('hidden'); });
+
+  fillTr('ro'); updateEst(); renderAgenda(); renderSpeakers();
+  show('v-live');
+})();
+</script>
+</body>
+</html>

@@ -19,3 +19,12 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
+      # Asistent Minută: transcrierea (Soniox). SONIOX_REGIUNE opțional ("eu" după aprobarea
+      # regiunii în consola Soniox); MODULE_PENTRU_TOTI=asistent-minuta deschide modulul și
+      # celorlalți membri ai grupurilor cu acces (altfel îl văd doar administratorii).
+      - key: SONIOX_API_KEY
+        sync: false
+      - key: SONIOX_REGIUNE
+        sync: false
+      - key: MODULE_PENTRU_TOTI
+        sync: false
