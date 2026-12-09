@@ -31,6 +31,55 @@
  "actualizat": "2026-12-09",
  "variante": [
   {
+   "client": "Zenyth Pharmaceuticals",
+   "denumire": "Parcul auto — Fleet Management",
+   "vertical": "industrie-alimentara",
+   "sursa": "continut_zenyth.SUPLIMENTARE",
+   "descriere": "Mașinile de livrare și cele ale agenților se țin într-un registru propriu, cu documentele și termenele lor, cu foile de parcurs, alimentările și reviziile, iar cheltuiala rezultată se alocă pe dimensiunile de analiză ale companiei. Cerința exprimată în ședința din 07.10.2026 — evidența documentelor cu expirare și planificarea reviziilor și a reparațiilor — este acoperită de fluxurile de mai jos.",
+   "puncte": [
+    "Registrul vehiculelor și al utilajelor, cu datele tehnice, seria de șasiu, numărul de înmatriculare și responsabilul, legat de fișa mijlocului fix.",
+    "Documentele vehiculului — asigurare, inspecție tehnică, rovinietă, licențe — cu termenele de expirare și alertarea înaintea scadenței.",
+    "Foaia de parcurs, cu plecarea și sosirea, kilometrajul și scopul deplasării.",
+    "Alimentările cu combustibil, cu cantitatea, valoarea și kilometrajul, din care rezultă consumul mediu și abaterile față de norma vehiculului.",
+    "Reviziile și reparațiile, planificate sau accidentale, cu piesele consumate din stoc și cu serviciile facturate de terți.",
+    "Amenzile și alte cheltuieli asociate vehiculului, cu responsabilul înregistrat.",
+    "Cheltuiala pe vehicul alocată pe centrul de cost sau pe celelalte dimensiuni configurate, astfel încât costul transportului să ajungă acolo unde a fost consumat."
+   ],
+   "fluxuri": [
+    {
+     "cod": "PA1",
+     "flux": "Registrul vehiculelor și al utilajelor",
+     "presupune": "Definirea vehiculului cu datele tehnice, seria, numărul de înmatriculare, responsabilul și legătura cu fișa mijlocului fix."
+    },
+    {
+     "cod": "PA2",
+     "flux": "Documente și termene",
+     "presupune": "Evidența asigurărilor, a inspecțiilor tehnice, a rovinietelor și a licențelor, cu termenele de expirare și alertarea înaintea scadenței."
+    },
+    {
+     "cod": "PA3",
+     "flux": "Foi de parcurs",
+     "presupune": "Înregistrarea cursei cu plecarea, sosirea, kilometrajul și scopul deplasării, pe vehicul și pe șofer."
+    },
+    {
+     "cod": "PA4",
+     "flux": "Consumul de combustibil",
+     "presupune": "Înregistrarea alimentărilor cu cantitate, valoare și kilometraj, cu determinarea consumului mediu și a abaterilor față de normă."
+    },
+    {
+     "cod": "PA5",
+     "flux": "Revizii și reparații",
+     "presupune": "Planificarea și înregistrarea intervențiilor, cu piesele consumate din stoc și cu serviciile facturate de terți."
+    },
+    {
+     "cod": "PA6",
+     "flux": "Costul pe vehicul și alocarea lui",
+     "presupune": "Centralizarea cheltuielilor pe vehicul — combustibil, întreținere, asigurări, amenzi, amortizare — și alocarea lor pe dimensiunile de analiză configurate."
+    }
+   ],
+   "nota": "Inclus ca livrabil. Fleet Management nu face parte din pachetul CORE: este un modul distinct, licențiat și bugetat separat.\nDelimitare. Integrarea cu sistemele de monitorizare GPS nu face obiectul prezentului scop: kilometrajul, cursele și consumurile se înregistrează în aplicație, nu se preiau automat de la un furnizor de telematică. Dacă se dorește preluarea automată, ea se analizează și se cotează separat, pe baza documentației de interfață a furnizorului ales."
+  },
+  {
    "client": "AGRIFIELDS S.R.L.",
    "denumire": "Parcul auto — Fleet Management",
    "vertical": "agricultura",
