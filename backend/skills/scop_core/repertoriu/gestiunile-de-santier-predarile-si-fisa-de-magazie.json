@@ -1,0 +1,31 @@
+{
+ "cheie": "gestiunile-de-santier-predarile-si-fisa-de-magazie",
+ "denumire": "Gestiunile de șantier, predările și fișa de magazie",
+ "capitol": "stocuri",
+ "incadrare": "Inclus",
+ "termeni": [
+  "gestiunile",
+  "magazie",
+  "predarile",
+  "santier"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Gestiunile de șantier, predările și fișa de magazie",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Stocurile se urmăresc pe gestiuni și pe locații de stocare, inclusiv la nivel de șantier, iar consumul se înregistrează pe lucrarea care îl generează.",
+   "puncte": [
+    "Gestiuni distincte pe depozitul central și pe șantiere; o gestiune mare se împarte în locații de stocare, cu stocul urmărit pe fiecare. Se recomandă locații cuprinzătoare, cu mai multe articole într-un loc, pentru ca operarea să rămână simplă.",
+    "Bonul de consum poartă lucrarea și dimensiunile de analiză ale consumului, astfel încât materialul pus în operă devine cost al lucrării.",
+    "Nota de predare încarcă în stoc produsul sau semifabricatul obținut din materiale proprii.",
+    "Fișa de magazie pe articol, în formă electronică, arată recepția, transferul și consumul articolului într-o perioadă."
+   ],
+   "fluxuri": [],
+   "nota": ""
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+{
+ "cheie": "facturarea-pe-contracte-si-situatii-de-lucrari",
+ "denumire": "Facturarea pe contracte și situații de lucrări",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "avans",
+  "beneficiar",
+  "contracte",
+  "contractul",
+  "core",
+  "erp",
+  "executie",
+  "factura",
+  "facturarea",
+  "fs1",
+  "fs2",
+  "fs3",
+  "fs4",
+  "fs5",
+  "fs6",
+  "garantiei",
+  "lucrari",
+  "recuperarea",
+  "situatii",
+  "subcontractor",
+  "subcontractorului"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Facturarea pe contracte și situații de lucrări",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Facturile care decurg din contracte se generează în Portfolio Management, cu reținerile și scăderea avansului completate din condițiile contractului, și intră direct în evidența Charisma ERP CORE: factura către beneficiar în modulul Vânzări, factura primită de la subcontractor în modulul Achiziții.",
+   "puncte": [
+    "Factura de avans către beneficiar, pe procentul și plafonul din contractul de execuție, scăzută apoi din facturile emise pe situațiile de lucrări.",
+    "Factura pe contractul de execuție, generată din situația de lucrări acceptată.",
+    "Factura de recuperare a garanției de bună execuție, la termenele din contract.",
+    "Factura de avans a subcontractorului, precompletată pe procentul din contractul lui.",
+    "Precompletarea facturii care urmează să fie primită de la subcontractor, pe situația de lucrări validată.",
+    "Recuperarea garanției reținute subcontractorului.",
+    "Stornarea oricăreia dintre facturile generate din Portfolio Management."
+   ],
+   "fluxuri": [
+    {
+     "cod": "FS1",
+     "flux": "Factura de avans către beneficiar",
+     "presupune": "Generarea facturii de avans pe procentul și plafonul stabilite în contractul de execuție, cu scăderea avansului din facturile emise ulterior pe situațiile de lucrări."
+    },
+    {
+     "cod": "FS2",
+     "flux": "Factura pe contractul de execuție",
+     "presupune": "Generarea facturii din situația de lucrări acceptată, cu reținerile și scăderea avansului preluate din contract, și validarea ei în modulul Vânzări (V1, V2)."
+    },
+    {
+     "cod": "FS3",
+     "flux": "Recuperarea garanției de bună execuție",
+     "presupune": "Generarea facturii de recuperare a garanției reținute pe contractul de execuție, la termenele stabilite."
+    },
+    {
+     "cod": "FS4",
+     "flux": "Factura de avans a subcontractorului",
+     "presupune": "Precompletarea facturii de avans pe care partenerul o emite la începutul lucrării, pe procentul convenit în contractul lui, cu recuperarea avansului din decontările ulterioare."
+    },
+    {
+     "cod": "FS5",
+     "flux": "Factura subcontractorului",
+     "presupune": "Calculul și precompletarea facturii care urmează să fie primită de la subcontractor, pe situația de lucrări validată, și înregistrarea ei în modulul Achiziții (A4)."
+    },
+    {
+     "cod": "FS6",
+     "flux": "Recuperarea garanției de la subcontractor",
+     "presupune": "Generarea facturii de recuperare a garanției reținute subcontractorului, pe condițiile contractului lui."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

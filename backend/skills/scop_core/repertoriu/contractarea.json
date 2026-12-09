@@ -1,0 +1,73 @@
+{
+ "cheie": "contractarea",
+ "denumire": "Contractarea — contractul de execuție cu beneficiarul",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "actele",
+  "aditionale",
+  "beneficiarul",
+  "castigatoare",
+  "ce1",
+  "ce2",
+  "ce3",
+  "ce4",
+  "ce5",
+  "comerciale",
+  "conditiile",
+  "contractarea",
+  "contractul",
+  "contractului",
+  "executie",
+  "generarea",
+  "istoricul",
+  "starile",
+  "versiunile"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Contractarea — contractul de execuție cu beneficiarul",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Oferta acceptată și semnată de beneficiar devine contract de execuție: documentul care ține cantitățile contractate și condițiile comerciale și pe care se recunosc mai departe veniturile lucrării.",
+   "puncte": [
+    "Generarea contractului de execuție din devizul ofertă câștigător.",
+    "Condițiile comerciale ale contractului: avansul, reținerile, garanția de bună execuție și termenele de facturare.",
+    "Stările contractului, de la ofertă acceptată până la contract semnat, cu versionare, comparare între versiuni și clonare.",
+    "Actele adiționale pe contractele semnate, cu stările lor proprii.",
+    "Lista contractelor de execuție active, filtrabilă, și istoricul fiecărui contract."
+   ],
+   "fluxuri": [
+    {
+     "cod": "CE1",
+     "flux": "Generarea contractului din oferta câștigătoare",
+     "presupune": "Preluarea devizului ofertă acceptat în contractul de execuție, cu obiectivele, articolele și cantitățile contractate."
+    },
+    {
+     "cod": "CE2",
+     "flux": "Condițiile comerciale ale contractului",
+     "presupune": "Configurarea pe contract a avansului, a reținerilor și a garanției de bună execuție, folosite automat la generarea facturilor."
+    },
+    {
+     "cod": "CE3",
+     "flux": "Stările și versiunile contractului",
+     "presupune": "Trecerea contractului prin stările proprii, crearea de versiuni, compararea între versiuni și clonarea unei versiuni."
+    },
+    {
+     "cod": "CE4",
+     "flux": "Actele adiționale",
+     "presupune": "Crearea actelor adiționale pe contractele în starea de contract semnat, editarea lor și modificarea stărilor."
+    },
+    {
+     "cod": "CE5",
+     "flux": "Istoricul contractului",
+     "presupune": "Raportul de istoric al contractului, cu actele adiționale și cu valorile contractate la fiecare moment."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

@@ -1,0 +1,72 @@
+{
+ "cheie": "integrarea-cu-solutia-ibiz",
+ "denumire": "Integrarea cu soluția iBIZ — documentele de proiect și cheltuielile efective",
+ "capitol": null,
+ "incadrare": "Inclus",
+ "termeni": [
+  "achizitie",
+  "alocate",
+  "api",
+  "cheltuielile",
+  "cheltuielilor",
+  "codurilor",
+  "controlul",
+  "corespondenta",
+  "documentele",
+  "efective",
+  "erp",
+  "facturii",
+  "ib1",
+  "ib2",
+  "ib3",
+  "ib4",
+  "integrarea",
+  "lucrare",
+  "preluarea",
+  "schimbului",
+  "subcontractor",
+  "transmiterea",
+  "vanzare"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Integrarea cu soluția iBIZ — documentele de proiect și cheltuielile efective",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Managementul lucrărilor pe proiecte — devizele și articolele de deviz, graficele de execuție, contractele, etapele de facturare, subcontractarea și progresul din teren — este acoperit de soluția iBIZ. Charisma ERP păstrează evidența financiar-contabilă, iar cele două aplicații schimbă documente prin interfață de tip API, în ambele sensuri.",
+   "puncte": [
+    "Factura de vânzare, aprobată în iBIZ la atingerea etapei de facturare, se preia în Charisma cu antet și linii și se validează aici, producând efectul în creanțe și în contabilitate; Charisma întoarce identificatorul, numărul documentului, starea lui și eventualele erori de preluare.",
+    "Documentul de achiziție de la subcontractor, verificat în iBIZ față de lucrările acceptate, se preia în Charisma ca factură de aprovizionare, pe aceleași reguli de alocare.",
+    "Cheltuielile înregistrate în Charisma și alocate pe dimensiunile de analiză convenite — șantierul, lucrarea și contractul — se transmit către iBIZ, cu documentul, linia, valoarea și perioada, pentru controlul costului pe lucrare.",
+    "O linie de cheltuială se poate repartiza pe mai multe lucrări, prin cote care însumează 100%, fără multiplicarea valorii.",
+    "Liniile nemapate, lucrările necunoscute și documentele de corecție sau de stornare se semnalează și se reconciliază; nu se distribuie automat."
+   ],
+   "fluxuri": [
+    {
+     "cod": "IB1",
+     "flux": "Preluarea facturii de vânzare din iBIZ",
+     "presupune": "Preluarea facturii aprobate în iBIZ, cu antet și linii, înregistrarea ei ca factură de vânzare în Charisma și întoarcerea identificatorului, a numărului și a stării documentului."
+    },
+    {
+     "cod": "IB2",
+     "flux": "Preluarea facturii de achiziție de la subcontractor",
+     "presupune": "Preluarea documentului de achiziție verificat în iBIZ și înregistrarea lui ca factură de aprovizionare, cu alocarea pe lucrare."
+    },
+    {
+     "cod": "IB3",
+     "flux": "Transmiterea cheltuielilor alocate pe lucrare",
+     "presupune": "Transmiterea către iBIZ a documentelor și a liniilor de cheltuială din Charisma, cu valoarea, perioada și dimensiunile de analiză pe care au fost alocate."
+    },
+    {
+     "cod": "IB4",
+     "flux": "Corespondența codurilor și controlul schimbului",
+     "presupune": "Tabelul de corespondență dintre dimensiunile de analiză din Charisma și codurile de lucrare și de activitate din iBIZ, cu jurnal al schimbului, reluare controlată și tratare distinctă a corecțiilor și a stornărilor."
+    }
+   ],
+   "nota": "Dimensionare. Efortul acoperă cele trei schimburi de documente descrise mai sus, împreună cu corespondența codurilor și cu jurnalul schimbului. Integrarea se realizează după confirmarea interfețelor disponibile de ambele părți, a modelului de document, a regulilor de numerotare fiscală și a drepturilor de acces tehnic. Alte documente sau alte sensuri de schimb se estimează și se bugetează distinct.\nLivrare. Interfața este un livrabil propriu al prezentului document, cu efortul cuprins în estimarea atașată, distinct de pachetul Charisma ERP CORE; se testează în testarea internă și în testarea de acceptanță, pe date reale."
+  }
+ ]
+}

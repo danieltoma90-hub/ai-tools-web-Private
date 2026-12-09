@@ -1,0 +1,62 @@
+{
+ "cheie": "situatiile-de-lucrari",
+ "denumire": "Situațiile de lucrări",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "acceptarea",
+  "beneficiar",
+  "interna",
+  "lucrari",
+  "situatia",
+  "situatiile",
+  "situatiilor",
+  "sl1",
+  "sl2",
+  "sl3",
+  "sl4",
+  "starile",
+  "subcontractorului"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Situațiile de lucrări",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Progresul se înregistrează pe trei documente distincte: situația de lucrări internă, care raportează execuția față de devizul intern, situația de lucrări către beneficiar, întocmită pe contractul de execuție, și situația de lucrări a subcontractorului, întocmită pe contractul lui.",
+   "puncte": [
+    "Situația de lucrări internă: cantitățile executate, raportate la intervalele stabilite, pe articolele devizului intern.",
+    "Împărțirea cantității executate între execuția proprie și cea a subcontractorilor.",
+    "Situația de lucrări către beneficiar, din care rezultă dreptul de facturare a lucrărilor executate.",
+    "Situația de lucrări pe contractul de subcontractare, pe baza căreia se face decontarea cu partenerul.",
+    "Stările fiecărui tip de situație și acceptarea ei, cu liste filtrabile pe contract și pe perioadă."
+   ],
+   "fluxuri": [
+    {
+     "cod": "SL1",
+     "flux": "Situația de lucrări internă",
+     "presupune": "Înregistrarea, la intervalele stabilite, a cantităților executate pe articolele devizului intern, cu împărțirea între execuția proprie și cea subcontractată."
+    },
+    {
+     "cod": "SL2",
+     "flux": "Situația de lucrări către beneficiar",
+     "presupune": "Întocmirea situației pe contractul de execuție, pe articolele devizului ofertă, și acceptarea ei de către beneficiar."
+    },
+    {
+     "cod": "SL3",
+     "flux": "Situația de lucrări a subcontractorului",
+     "presupune": "Întocmirea situației pe contractul de subcontractare, din cantitățile raportate de partener, și validarea ei."
+    },
+    {
+     "cod": "SL4",
+     "flux": "Stările și acceptarea situațiilor de lucrări",
+     "presupune": "Parcurgerea stărilor fiecărui tip de situație, de la întocmire la acceptare, cu listele filtrabile pe contract și pe perioadă."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

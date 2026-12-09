@@ -1,0 +1,57 @@
+{
+ "cheie": "depozitarea-productiei-recoltate",
+ "denumire": "Depozitarea producției recoltate",
+ "capitol": "stocuri",
+ "incadrare": "Inclus",
+ "termeni": [
+  "agr5",
+  "depozitare",
+  "depozitarea",
+  "dp1",
+  "dp2",
+  "dp3",
+  "gestiuni",
+  "iesirea",
+  "livrare",
+  "productiei",
+  "recoltate",
+  "spatiile",
+  "urmarirea"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Depozitarea producției recoltate",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
+   "descriere": "Producția recoltată se depozitează în spațiile proprii până la livrare. Depozitarea se tratează cu mecanismele standard de gestiune a stocurilor, iar documentul care o alimentează este nota de predare descrisă la funcționalitățile de agricultură (AGR5); mai jos se arată cum se leagă ea de evidența de stoc.",
+   "puncte": [
+    "Spațiile de depozitare se definesc ca gestiuni sau ca locații de stocare în cadrul aceleiași gestiuni, în funcție de nivelul la care se dorește urmărirea stocului.",
+    "Intrarea producției în stoc se face prin nota de predare, pe lotul aferent culturii de proveniență.",
+    "Stocul se urmărește pe lot și pe gestiune, cu trasabilitatea până la cultura din care provine.",
+    "Inventarierea se face parțial sau total, cu proces verbal de diferențe la închidere; diferențele constatate la depozitare se tratează prin același mecanism.",
+    "Ieșirea la livrare descarcă stocul pe lotul livrat, cu metoda de descărcare configurată pe articol."
+   ],
+   "fluxuri": [
+    {
+     "cod": "DP1",
+     "flux": "Spațiile de depozitare ca gestiuni",
+     "presupune": "Definirea spațiilor de depozitare cu gestiunile și locațiile de stocare aferente, la nivelul la care se dorește urmărirea stocului."
+    },
+    {
+     "cod": "DP2",
+     "flux": "Depozitarea și urmărirea pe lot",
+     "presupune": "Urmărirea stocului pe lot și gestiune, cu trasabilitatea până la cultura de proveniență, și inventariere parțială sau totală, cu proces verbal de diferențe la închidere."
+    },
+    {
+     "cod": "DP3",
+     "flux": "Ieșirea la livrare",
+     "presupune": "Descărcarea stocului pe lotul livrat, cu metoda configurată pe articol, din documentul de livrare."
+    }
+   ],
+   "nota": "Delimitare. Prezentul document acoperă evidența de stoc a producției depozitate, nu automatizarea spațiilor de depozitare: integrarea cu echipamente — cântar-bascul, sistem de comandă al celulelor, aparatură de determinare a calității — se dimensionează separat, pe baza documentației lor de interfață."
+  }
+ ]
+}

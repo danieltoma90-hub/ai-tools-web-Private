@@ -1,0 +1,31 @@
+{
+ "cheie": "datoriile-si-creantele-diverse-cheltuielile-si-veniturile-in",
+ "denumire": "Datoriile și creanțele diverse, cheltuielile și veniturile în avans",
+ "capitol": "financiar",
+ "incadrare": "Inclus",
+ "termeni": [
+  "avans",
+  "cheltuielile",
+  "creantele",
+  "datoriile",
+  "diverse",
+  "veniturile"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Datoriile și creanțele diverse, cheltuielile și veniturile în avans",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Obligațiile care nu vin pe factură și sumele care nu se recunosc într-o singură lună se înregistrează ca documente proprii și se eșalonează automat.",
+   "puncte": [
+    "Datoriile și creanțele diverse — de exemplu decizia de impunere primită de la autoritatea locală — se înregistrează cu partener, sumă și perioadă de recunoaștere.",
+    "Cheltuielile și veniturile în avans se descarcă pe intervalul definit, cu dată de început și de sfârșit, câte o parte în fiecare lună."
+   ],
+   "fluxuri": [],
+   "nota": ""
+  }
+ ]
+}

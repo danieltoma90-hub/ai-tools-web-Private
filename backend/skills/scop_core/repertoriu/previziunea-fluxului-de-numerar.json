@@ -1,7 +1,7 @@
 {
  "cheie": "previziunea-fluxului-de-numerar",
  "denumire": "Previziunea fluxului de numerar — CashFlow",
- "capitol": null,
+ "capitol": "financiar",
  "incadrare": "Inclus",
  "termeni": [
   "abaterilor",
@@ -20,8 +20,45 @@
   "previziunea"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
+  {
+   "client": "Zenyth Pharmaceuticals",
+   "denumire": "Previziunea fluxului de numerar — CashFlow",
+   "vertical": "industrie-alimentara",
+   "sursa": "continut_zenyth.SUPLIMENTARE",
+   "descriere": "Modulul construiește imaginea viitoare a disponibilului, pe baza documentelor deja înregistrate: creanțele și datoriile cu scadențele lor, avansurile, instrumentele de plată emise și soldurile bancare. Situația creanțelor și a datoriilor arată ce este, previziunea arată ce urmează.",
+   "puncte": [
+    "Previziunea încasărilor din facturile de vânzare neîncasate, pe scadențele lor, indiferent dacă banii vin prin bancă, prin ramburs de la curier sau de la agent.",
+    "Previziunea plăților din facturile de achiziție neachitate și din instrumentele de plată emise cu scadență viitoare, inclusiv pentru materiile prime comandate cu termene lungi de livrare.",
+    "Intrări și ieșiri previzionate introduse manual, pentru angajamentele care nu au încă document în sistem.",
+    "Poziția de numerar pe intervale — zi, săptămână, lună — pe fiecare cont bancar și cumulat, cu perioadele de deficit semnalate.",
+    "Compararea previziunii cu realizatul, pe măsură ce documentele se sting."
+   ],
+   "fluxuri": [
+    {
+     "cod": "FN1",
+     "flux": "Previziunea încasărilor",
+     "presupune": "Construirea fluxului de intrări din facturile de vânzare neîncasate și din avansurile de primit, pe scadențele înregistrate (F2)."
+    },
+    {
+     "cod": "FN2",
+     "flux": "Previziunea plăților",
+     "presupune": "Construirea fluxului de ieșiri din facturile de achiziție neachitate, din avansurile de acordat și din instrumentele de plată cu scadență viitoare (F1)."
+    },
+    {
+     "cod": "FN3",
+     "flux": "Angajamente fără document",
+     "presupune": "Introducerea manuală a intrărilor și a ieșirilor previzionate care nu au încă document în sistem, pentru completarea imaginii."
+    },
+    {
+     "cod": "FN4",
+     "flux": "Poziția de numerar și analiza abaterilor",
+     "presupune": "Afișarea poziției pe intervale și pe cont bancar, cu identificarea perioadelor de deficit și compararea previziunii cu realizatul."
+    }
+   ],
+   "nota": "Inclus. Calitatea previziunii depinde de disciplina scadențelor: un document fără scadență corectă nu intră în proiecție la momentul potrivit. Regulile de stabilire a scadențelor, pe tip de partener și de document, se stabilesc în analiză."
+  },
   {
    "client": "AGRIFIELDS S.R.L.",
    "denumire": "Previziunea fluxului de numerar — CashFlow",

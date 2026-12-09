@@ -1,0 +1,78 @@
+{
+ "cheie": "urmarirea-cheltuielilor-si-productia-in-curs",
+ "denumire": "Urmărirea cheltuielilor și producția în curs",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "bonurile",
+  "centralizatorul",
+  "cheltuielilor",
+  "consum",
+  "consumate",
+  "core",
+  "distributia",
+  "erp",
+  "importul",
+  "interna",
+  "lucrare",
+  "lucrari",
+  "manoperei",
+  "productia",
+  "productiei",
+  "recunoasterea",
+  "situatia",
+  "uc1",
+  "uc2",
+  "uc3",
+  "uc4",
+  "uc5",
+  "urmarirea",
+  "venituri"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Urmărirea cheltuielilor și producția în curs",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Costul ajunge pe lucrare prin documentele operate în modulele Charisma ERP CORE, alocate pe dimensiunile de analiză, iar Portfolio Management le adună pe situația de lucrări internă și pe articolele devizului intern. De aici rezultă cheltuiala recunoscută a lucrării și producția în curs la închiderea perioadei.",
+   "puncte": [
+    "Bonurile de consum generate pe lucrare, din cantitățile raportate în situația de lucrări internă.",
+    "Distribuția pe situația de lucrări internă a consumurilor de materiale, a cheltuielilor indirecte și a manoperei.",
+    "Importul manoperei consumate, din nota contabilă de salarii repartizată pe lucrări.",
+    "Centralizatorul cheltuielilor cu producția în curs, pe lucrare și pe perioadă.",
+    "Recunoașterea cheltuielilor din venituri la închiderea perioadei."
+   ],
+   "fluxuri": [
+    {
+     "cod": "UC1",
+     "flux": "Bonurile de consum pe lucrare",
+     "presupune": "Generarea bonurilor de consum din cantitățile raportate în situația de lucrări internă, cu descărcarea stocului în modulul Gestiunea Stocurilor (D1)."
+    },
+    {
+     "cod": "UC2",
+     "flux": "Distribuția cheltuielilor pe situația de lucrări internă",
+     "presupune": "Alocarea pe situația de lucrări internă a consumurilor de materiale, a cheltuielilor indirecte și a manoperei, pe articolele devizului intern."
+    },
+    {
+     "cod": "UC3",
+     "flux": "Importul manoperei consumate",
+     "presupune": "Preluarea manoperei consumate pe lucrări, din nota contabilă de salarii repartizată pe dimensiunea de analiză a lucrării."
+    },
+    {
+     "cod": "UC4",
+     "flux": "Centralizatorul producției în curs",
+     "presupune": "Adunarea cheltuielilor înregistrate pe lucrările nefinalizate și raportul de producție în curs, pe lucrare și pe perioadă."
+    },
+    {
+     "cod": "UC5",
+     "flux": "Recunoașterea cheltuielilor din venituri",
+     "presupune": "Recunoașterea cheltuielilor aferente veniturilor facturate, la închiderea perioadei, pe lucrările în derulare."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

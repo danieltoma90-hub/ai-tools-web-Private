@@ -1,0 +1,75 @@
+{
+ "cheie": "subcontractarea-lucrarilor",
+ "denumire": "Subcontractarea lucrărilor",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "actele",
+  "aditionale",
+  "comerciale",
+  "conditiile",
+  "contractul",
+  "custodie",
+  "lucrarilor",
+  "marcarea",
+  "materialele",
+  "sb1",
+  "sb2",
+  "sb3",
+  "sb4",
+  "sb5",
+  "starile",
+  "subcontractare",
+  "subcontractarea",
+  "subcontractate",
+  "subcontractului",
+  "versiunile"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Subcontractarea lucrărilor",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Lucrările pe care compania nu le execută cu resurse proprii se dau în subantrepriză, total sau parțial, direct din devizul intern. Contractul de subcontractare preia obiectivele marcate și devine documentul pe care se decontează partenerul.",
+   "puncte": [
+    "Marcarea obiectivelor din devizul intern date în subantrepriză, total sau parțial, cu partenerul, cantitatea și prețul subcontractate.",
+    "Subcontractarea la nivel de rol de resursă, atunci când din lucrare se dă numai manopera.",
+    "Exportul scopului subcontractat pentru transmiterea către partener și reimportul lui cu prețurile ofertate de acesta.",
+    "Contractul de subcontractare, cu condițiile comerciale proprii — avans, rețineri, garanție de bună execuție — și cu legătura către contractul de execuție pe care s-a încheiat.",
+    "Stările contractului de subcontractare, versiunile, actele adiționale și rezilierea.",
+    "Materialele date în custodia subcontractorului, cu transferul în gestiunea de custodie și descărcarea pe lucrare la consum sau la restituire."
+   ],
+   "fluxuri": [
+    {
+     "cod": "SB1",
+     "flux": "Marcarea lucrărilor subcontractate",
+     "presupune": "Marcarea în devizul intern a obiectivelor date în subantrepriză, total sau parțial, cu cantitatea și prețul subcontractate, inclusiv la nivel de rol de resursă când se dă numai manopera."
+    },
+    {
+     "cod": "SB2",
+     "flux": "Contractul de subcontractare",
+     "presupune": "Crearea contractului pe obiectivele marcate, cu partenerul, cantitățile, prețurile și legătura către contractul de execuție pe care s-a încheiat."
+    },
+    {
+     "cod": "SB3",
+     "flux": "Condițiile comerciale ale subcontractului",
+     "presupune": "Configurarea avansului, a reținerilor și a garanției de bună execuție, folosite la decontarea partenerului."
+    },
+    {
+     "cod": "SB4",
+     "flux": "Stările, versiunile și actele adiționale ale subcontractului",
+     "presupune": "Parcurgerea stărilor contractului de subcontractare, crearea de versiuni și de acte adiționale și înregistrarea rezilierii."
+    },
+    {
+     "cod": "SB5",
+     "flux": "Materialele date în custodie",
+     "presupune": "Marcarea resurselor date în custodia subcontractorului, transferul lor în gestiunea de custodie (D2) și descărcarea pe lucrare la consum sau la restituire (D1)."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

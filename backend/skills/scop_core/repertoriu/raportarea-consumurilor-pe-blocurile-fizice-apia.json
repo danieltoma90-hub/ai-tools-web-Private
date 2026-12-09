@@ -1,0 +1,50 @@
+{
+ "cheie": "raportarea-consumurilor-pe-blocurile-fizice-apia",
+ "denumire": "Raportarea consumurilor pe blocurile fizice APIA",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "apia",
+  "blocurile",
+  "consumul",
+  "consumului",
+  "consumurilor",
+  "cultura",
+  "distribuirea",
+  "fizice",
+  "hectar",
+  "raportarea",
+  "rb1",
+  "rb2",
+  "realizat"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Raportarea consumurilor pe blocurile fizice APIA",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
+   "descriere": "Consumul de pesticide și de îngrășăminte se înregistrează pe cultură, prin bonurile de consum generate la raportarea lucrărilor. Raportările cerute în afara companiei se fac însă pe blocurile fizice declarate la APIA, iar elementul de față face trecerea: consumul realizat pe cultură devine un consum pe hectar, care se aduce pe fiecare bloc fizic din care se compune sola culturii.",
+   "puncte": [
+    "Consumul realizat pe cultură se obține pe fiecare produs — erbicide, fungicide, insecticide, îngrășăminte —, din bonurile de consum generate la raportarea lucrărilor, și se raportează la suprafața culturii.",
+    "Consumul pe hectar astfel obținut se distribuie pe blocurile fizice care compun sola culturii, fiecare cu suprafața lui, pe corelația de tarla și parcelă păstrată pe solă.",
+    "Raportul se poate obține pe cultură, pe fermă sau pe bloc fizic, pe perioada aleasă, ca bază a raportărilor cerute pe bloc fizic."
+   ],
+   "fluxuri": [
+    {
+     "cod": "RB1",
+     "flux": "Consumul realizat pe cultură, pe hectar",
+     "presupune": "Calculul consumului realizat pe fiecare cultură și produs, din bonurile de consum generate la raportarea lucrărilor (AGR4, AGR6), raportat la suprafața culturii, pentru obținerea consumului pe hectar."
+    },
+    {
+     "cod": "RB2",
+     "flux": "Distribuirea consumului pe blocurile fizice",
+     "presupune": "Aducerea consumului pe hectar pe fiecare bloc fizic din care se compune sola culturii, cu suprafața lui, pe corelația de tarla și parcelă păstrată pe solă (AGR2, AGR3). Valoarea pe bloc fizic este media consumului culturii, nu o cantitate măsurată pe fiecare bloc."
+    }
+   ],
+   "nota": "Precizare privind livrarea. Raportul nu face parte din setul standard al modulului de Agricultură și este exclus din scopul curent: se construiește pe datele deja acumulate de rapoartele de activitate, cu efort dimensionat distinct. Produsele urmărite și forma raportului se stabilesc în analiză."
+  }
+ ]
+}

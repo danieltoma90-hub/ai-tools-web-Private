@@ -5,6 +5,7 @@
  "incadrare": "Inclus ca livrabil și buget separat",
  "termeni": [
   "activitate",
+  "activitati",
   "agr1",
   "agr2",
   "agr3",
@@ -13,33 +14,113 @@
   "agr6",
   "agr7",
   "agr8",
+  "agregatele",
   "agricol",
   "agricultura",
+  "anului",
+  "apia",
   "blocuri",
+  "blocurile",
   "cantar",
   "cantariri",
+  "caracteristicilor",
   "conditionare",
   "consumuri",
   "consumurile",
+  "corelate",
   "cultura",
   "culturilor",
+  "definirea",
+  "definit",
+  "deschiderea",
   "fizice",
+  "folosite",
   "functionalitati",
+  "generata",
   "generate",
   "import",
   "infiintarea",
+  "lucrari",
   "nivel",
+  "nomenclatorul",
+  "parcela",
   "predare",
+  "productiei",
   "raport",
   "realizate",
   "receptia",
   "receptie",
+  "recoltate",
   "servicii",
-  "tichet"
+  "solelor",
+  "suprafetelor",
+  "tarlaua",
+  "tichet",
+  "unica"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Funcționalități de agricultură",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
+   "descriere": "Zona de agricultură urmărește activitatea de câmp pe anul agricol, pe fermă și pe cultură: de la planul de cultură și generarea solelor, prin raportarea lucrărilor și consumurile generate din ele, până la înregistrarea producției recoltate. Punctele de lucru sunt fermele, iar fiecare cultură este o solă unică — nivelul la care se acumulează consumurile și rezultatul. Sola se generează din lista blocurilor fizice declarate la APIA și păstrează corelația cu tarlaua și parcela fiecăruia, legătura prin care arenda și cheltuielile culturii se raportează pe bloc fizic.",
+   "puncte": [
+    "Înființarea culturilor, prin planul de cultură pe anul agricol, cu tehnologia de execuție asociată fiecărei culturi.",
+    "O solă unică pe fiecare cultură, generată din lista blocurilor fizice declarate la APIA, cu suprafața adunată din blocurile pe care se seamănă cultura.",
+    "Tarlaua și parcela fiecărui bloc fizic rămân corelate pe sola culturii și se reiau la deschiderea fiecărui an agricol.",
+    "Raportul de activitate ca document de înregistrare a lucrărilor executate, din care se generează automat consumurile de materiale și de resurse.",
+    "Înregistrarea producției recoltate prin notă de predare, pe cultura de proveniență, astfel încât cantitatea intră în stoc o singură dată.",
+    "Raportarea consumurilor realizate la nivelul culturii, ca bază pentru costul ei.",
+    "Nomenclatorul de activități este unic și definit la nivelul culturii: se urmăresc atât lucrările specifice unei singure culturi, cât și cele comune mai multor culturi sau tuturor.",
+    "Agregatele folosite la lucrări — remorci, headere de combină, semănători și celelalte — se urmăresc ca resurse distincte de utilajul tractant, astfel încât amortizarea lor intră în costul culturii ca cheltuială directă."
+   ],
+   "fluxuri": [
+    {
+     "cod": "AGR1",
+     "flux": "Înființarea culturilor — plan de cultură pe an agricol",
+     "presupune": "Definirea culturilor în sistem și a tehnologiei de execuție raportată la hectar, cu planul de cultură deschis pe anul agricol; planul constituie contextul în care se raportează ulterior toate lucrările."
+    },
+    {
+     "cod": "AGR2",
+     "flux": "Sola unică pe cultură, generată din blocurile fizice APIA",
+     "presupune": "Preluarea listei de blocuri fizice declarate la APIA, cu tarlaua, parcela și suprafața fiecăruia, și generarea din ea a câte unei sole pe cultură: sola adună suprafața blocurilor pe care se seamănă cultura, astfel încât cultura și sola sunt același obiect în toate înregistrările."
+    },
+    {
+     "cod": "AGR3",
+     "flux": "Tarlaua, parcela și blocurile fizice corelate pe solă",
+     "presupune": "Păstrarea pe sola culturii a corelației cu blocurile fizice, tarlalele și parcelele din care se compune, ca proprietăți reluate la deschiderea fiecărui an agricol, sola fiind elementul fix al anului; corelația este legătura prin care arenda și cheltuielile culturii se raportează pe bloc fizic. Lucrările care nu se pot atribui unei culturi se raportează la nivel de regie, pe fermă."
+    },
+    {
+     "cod": "AGR4",
+     "flux": "Raport de activitate și consumurile generate din el",
+     "presupune": "Înregistrarea lucrării executate pe cultură, cu resursele implicate — utilaj principal, agregatul folosit și mecanizator — și generarea automată, din același document, a bonului de consum pentru materialele folosite."
+    },
+    {
+     "cod": "AGR5",
+     "flux": "Nota de predare a producției recoltate",
+     "presupune": "Înregistrarea notei de predare pentru cantitatea recoltată, pe cultura de proveniență și pe gestiunea fermei, astfel încât producția intră în stoc o singură dată, pe lotul aferent. Cantitatea se preia din documentele de recoltare; determinarea ei prin cântărire proprie nu face obiectul prezentului document."
+    },
+    {
+     "cod": "AGR6",
+     "flux": "Consumurile realizate pe cultură",
+     "presupune": "Raportarea consumurilor de materiale și de resurse acumulate pe fiecare cultură, ca bază pentru costul ei și pentru comparația cu tehnologia planificată."
+    },
+    {
+     "cod": "AGR7",
+     "flux": "Nomenclatorul de activități, definit la nivel de cultură",
+     "presupune": "Un singur nomenclator de activități agricole, asociat culturilor prin tehnologia de execuție: o activitate poate fi specifică unei culturi sau comună mai multor culturi, iar raportarea se obține atât pe cultura pe care s-a executat, cât și pe activitate, între culturi."
+    },
+    {
+     "cod": "AGR8",
+     "flux": "Agregatele folosite la lucrări",
+     "presupune": "Definirea agregatelor — remorci, headere de combină, semănători și celelalte — ca resurse distincte de utilajul tractant și raportarea lor pe lucrare, cu orele aferente, astfel încât amortizarea fiecăruia intră în costul culturii pe care a lucrat, ca cheltuială directă (PC9)."
+    }
+   ],
+   "nota": "Precizare privind livrarea. Funcționalitățile de agricultură aparțin modulului vertical Charisma Agricultură, distinct de pachetul CORE descris în celelalte capitole. Ele intră în scopul ofertat prin prezentul document, însă se licențiază și se bugetează separat.\nPrecizare privind raportările către APIA. Lista blocurilor fizice declarate la APIA este sursa din care se generează solele (AGR2), iar corelația cu tarlaua și parcela se păstrează pe solă (AGR3). Conținutul și formatul rapoartelor cerute de APIA se stabilesc printr-o analiză ulterioară; ele nu fac parte din scopul ofertat prin prezentul document și se cotează distinct."
+  },
   {
    "client": "Agro Seed Muntenia S.R.L.",
    "denumire": "Funcționalități de agricultură",

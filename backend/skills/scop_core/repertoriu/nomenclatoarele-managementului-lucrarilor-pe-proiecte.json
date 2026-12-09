@@ -1,0 +1,81 @@
+{
+ "cheie": "nomenclatoarele-managementului-lucrarilor-pe-proiecte",
+ "denumire": "Nomenclatoarele managementului lucrărilor pe proiecte",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "actualizarea",
+  "consum",
+  "corespondenta",
+  "costurilor",
+  "interne",
+  "lucrari",
+  "lucrarilor",
+  "managementului",
+  "nomenclatoarele",
+  "norme",
+  "ofertare",
+  "preturilor",
+  "proiecte",
+  "proprietati",
+  "republicane",
+  "resursa",
+  "resurse",
+  "roluri",
+  "rolurilor",
+  "rr1",
+  "rr2",
+  "rr3",
+  "rr4",
+  "rr5",
+  "seturi",
+  "tipuri"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Nomenclatoarele managementului lucrărilor pe proiecte",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Charisma Portfolio Management lucrează pe nomenclatoare proprii — resurse, roluri de resursă, tipuri de lucrări și norme —, care se adaugă nomenclatoarelor comune ale platformei: articole, clienți, furnizori, angajați și persoane. Nomenclatoarele proprii nu schimbă configurarea celorlalte module.",
+   "puncte": [
+    "Nomenclatorul de resurse și cel de roluri de resursă, pe materiale, manoperă, utilaje și servicii, organizate în grupuri și subgrupuri de roluri.",
+    "Seturi de proprietăți atașate resurselor și rolurilor, pe care se construiesc clasificările și analizele.",
+    "Nomenclatorul de tipuri de lucrări, folosit la structurarea devizelor și la citirea costurilor pe fiecare lucrare.",
+    "Normele republicane cu listele lor anexe, normele interne de ofertare și normele de consum.",
+    "Modificarea prețurilor și a costurilor pe roluri de resursă, prin wizardul dedicat.",
+    "Corespondența cu nomenclatoarele Charisma ERP CORE: codul de articol cu resursa de tip material, codul de mijloc fix cu rolul de resursă de tip utilaj."
+   ],
+   "fluxuri": [
+    {
+     "cod": "RR1",
+     "flux": "Resurse, roluri de resursă și seturi de proprietăți",
+     "presupune": "Definirea resurselor și a rolurilor de resursă pe categorii — materiale, manoperă, utilaje, servicii —, organizarea lor în grupuri și subgrupuri și atașarea seturilor de proprietăți."
+    },
+    {
+     "cod": "RR2",
+     "flux": "Tipuri de lucrări",
+     "presupune": "Definirea tipurilor de lucrări executate de cele două societăți, folosite la structurarea devizelor și ca dimensiune de citire a costurilor."
+    },
+    {
+     "cod": "RR3",
+     "flux": "Norme republicane, norme interne de ofertare și norme de consum",
+     "presupune": "Încărcarea normelor republicane cu listele lor anexe și definirea normelor interne, direct în nomenclator sau pornind de la o ofertă deja întocmită, împreună cu normele de consum."
+    },
+    {
+     "cod": "RR4",
+     "flux": "Actualizarea prețurilor și a costurilor rolurilor de resursă",
+     "presupune": "Modificarea prețurilor și a costurilor pe rol de resursă, prin wizardul dedicat, pe selecția de roluri aleasă."
+    },
+    {
+     "cod": "RR5",
+     "flux": "Corespondența cu nomenclatoarele Charisma ERP CORE",
+     "presupune": "Maparea codului de articol cu resursa de tip material și a codului de mijloc fix cu rolul de resursă de tip utilaj, astfel încât cantitatea planificată și consumul efectiv să se citească pe aceleași coduri."
+    }
+   ],
+   "nota": "Precizare privind livrarea. Charisma Portfolio Management este un modul distinct al platformei Charisma, ofertat și bugetat separat de pachetul ERP CORE. Funcționalitățile lui descrise în prezentul capitol și în următoarele — ofertarea, contractarea, devizul intern, subcontractarea, situațiile de lucrări, facturarea pe contract, urmărirea cheltuielilor și rapoartele de proiect — sunt livrabile ale prezentului document."
+  }
+ ]
+}

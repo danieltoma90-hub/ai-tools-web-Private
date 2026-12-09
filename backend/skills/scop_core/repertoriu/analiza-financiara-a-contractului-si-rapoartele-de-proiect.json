@@ -1,0 +1,63 @@
+{
+ "cheie": "analiza-financiara-a-contractului-si-rapoartele-de-proiect",
+ "denumire": "Analiza financiară a contractului și rapoartele de proiect",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "analiza",
+  "contractului",
+  "dimensiunile",
+  "exportul",
+  "financiara",
+  "listele",
+  "lucrarilor",
+  "lucru",
+  "profitabilitatea",
+  "rapoartele",
+  "rp1",
+  "rp2",
+  "rp3",
+  "rp4",
+  "urmarire"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Analiza financiară a contractului și rapoartele de proiect",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Contractul devine dimensiune de analiză în toată evidența: documentele cu efect contabil se alocă pe ea, iar rezultatul lucrării se citește pe contract, fără prelucrări în afara sistemului.",
+   "puncte": [
+    "Contractul ca dimensiune de analiză: fiecare document cu efect contabil poartă contractul pe care s-a produs.",
+    "Rezultatul lucrării citit din evidență, fără reconstituire în afara sistemului.",
+    "Liste de lucru configurabile pe oferte, devize, contracte, situații de lucrări și facturi emise, cu gruparea și exportul lor.",
+    "Opt rapoarte de urmărire a lucrărilor, obținute pe contract, pe lucrare și pe perioadă."
+   ],
+   "fluxuri": [
+    {
+     "cod": "RP1",
+     "flux": "Dimensiunile de analiză ale contractului",
+     "presupune": "Definirea dimensiunilor de analiză aferente contractelor și alocarea pe ele a documentelor cu efect contabil, pe sistemul de analiză descris la analiza multidimensională (AM1, AM2)."
+    },
+    {
+     "cod": "RP2",
+     "flux": "Profitabilitatea contractului",
+     "presupune": "Compararea veniturilor facturate cu costurile înregistrate și cu valorile bugetate în devizul intern, pe fiecare contract."
+    },
+    {
+     "cod": "RP3",
+     "flux": "Listele de lucru și exportul lor",
+     "presupune": "Listele de oferte, devize, contracte, situații de lucrări și facturi emise, cu adăugarea sau excluderea de coloane, gruparea și exportul în fișier Excel."
+    },
+    {
+     "cod": "RP4",
+     "flux": "Rapoartele de urmărire a lucrărilor",
+     "presupune": "Rapoartele enumerate în tabelul de mai jos, obținute pe contract, pe lucrare și pe perioadă."
+    }
+   ],
+   "nota": "Rapoartele construite pe combinații de surse de informație se realizează cu Charisma Analyzer, produs distinct al platformei, care nu face obiectul prezentului document."
+  }
+ ]
+}

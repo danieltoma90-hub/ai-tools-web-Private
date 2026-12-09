@@ -1,0 +1,70 @@
+{
+ "cheie": "oferte-speciale",
+ "denumire": "Oferte speciale: discounturi, promoții și prețuri pe client",
+ "capitol": "vanzari",
+ "incadrare": "Inclus",
+ "termeni": [
+  "cantitate",
+  "categorii",
+  "clienti",
+  "definirea",
+  "discountul",
+  "discounturi",
+  "discounturilor",
+  "listelor",
+  "oferte",
+  "os1",
+  "os2",
+  "os3",
+  "os4",
+  "politici",
+  "preturi",
+  "promotii",
+  "promotiile",
+  "retroactiv",
+  "separate",
+  "speciale",
+  "suplimentara"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Zenyth Pharmaceuticals",
+   "denumire": "Oferte speciale: discounturi, promoții și prețuri pe client",
+   "vertical": "industrie-alimentara",
+   "sursa": "continut_zenyth.SUPLIMENTARE",
+   "descriere": "Politica comercială se definește o singură dată și se aplică automat la operarea comenzii, pe fiecare categorie de client, inclusiv pentru discounturile care se acordă la sfârșitul perioadei.",
+   "puncte": [
+    "Discountul de bază și discountul suplimentar se definesc pe client, pe grupă de clienți, pe articol sau pe grupă de articole, cu valabilitate pe interval.",
+    "Promoțiile de tip cantitate suplimentară — de exemplu cinci plus unu — se definesc pe articol și pe perioadă, cu cantitatea acordată evidențiată pe document.",
+    "Politicile pentru persoane juridice și pentru persoane fizice se țin separat, iar clienții mari pot avea prețuri și promoții dedicate.",
+    "Discountul retroactiv, lunar sau trimestrial, se calculează pe realizările perioadei și se emite ca factură de discount, cu baza de calcul păstrată.",
+    "Istoricul politicilor se păstrează, astfel încât o factură emisă în trecut să poată fi explicată cu regulile valabile atunci."
+   ],
+   "fluxuri": [
+    {
+     "cod": "OS1",
+     "flux": "Definirea discounturilor și a listelor de prețuri",
+     "presupune": "Configurarea discountului de bază și a celui suplimentar pe client, grupă de clienți, articol sau grupă de articole, cu valabilitate pe interval."
+    },
+    {
+     "cod": "OS2",
+     "flux": "Promoțiile cu cantitate suplimentară",
+     "presupune": "Definirea promoțiilor de tip cantitate suplimentară pe articol și perioadă și aplicarea lor la operarea comenzii, cu cantitatea acordată evidențiată distinct."
+    },
+    {
+     "cod": "OS3",
+     "flux": "Politici separate pe categorii de clienți",
+     "presupune": "Menținerea separată a politicilor pentru persoane juridice și pentru persoane fizice, cu prețuri și promoții dedicate clienților mari."
+    },
+    {
+     "cod": "OS4",
+     "flux": "Discountul retroactiv",
+     "presupune": "Calculul discountului pe realizările lunii sau ale trimestrului și emiterea facturii de discount, cu baza de calcul păstrată pe document."
+    }
+   ],
+   "nota": "Inclus. Motorul de oferte speciale se aplică la operarea comenzii în Charisma; pentru comenzile preluate din magazinele online prețul rămâne cel calculat în platforma de comerț, pe integrarea detaliată în scopul de Retail."
+  }
+ ]
+}

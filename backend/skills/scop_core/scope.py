@@ -43,7 +43,13 @@ class Suplimentar:
 class Cerinta:
     """O cerinta a clientului, confruntata cu raspunsul TotalSoft.
 
-    `incadrare`: "A" acoperit integral, "P" partial, "D" de definit, "N" in afara scopului.
+    `incadrare`: "A" acoperit integral, "P" partial, "D" de definit, "M" modul sau
+    functionalitate Charisma pe care o putem livra, ofertata cu buget distinct, "N" in afara
+    scopului acestui document.
+
+    „M" si „N" se despart pentru ca spun lucruri diferite cititorului: la „M" aria are solutie
+    la noi, intr-o etapa ulterioara; la „N" nu o acopera nimeni prin oferta aceasta. In forma
+    „apdn" ele apar in grupe separate, in forma „trei-grupe" in subcapitole separate.
     """
     zona: str
     cerinta: str
@@ -91,12 +97,15 @@ class ScopCorelat:
 
     `denumire` e numele sub care apare in text (implicit „scopul de Producție"), ca documentul sa
     numeasca aria concreta, nu o relatie abstracta.
+    `relatie` inlocuieste paragraful construit in capitolul 1. E nevoie de el cand scopurile
+    corelate sunt mai multe: fraza implicita vorbeste despre „cele doua documente".
     """
     exista: bool = False
     titlu: str = ""
     arie_acoperita: str = ""
     coduri: list[str] = field(default_factory=list)
     denumire: str = "scopul de Producție"
+    relatie: str = ""
 
     @property
     def denumire_capitalizata(self) -> str:
@@ -113,6 +122,7 @@ class ScopCorelat:
             arie_acoperita=d.get("arie_acoperita", ""),
             coduri=list(d.get("coduri", [])),
             denumire=d.get("denumire") or implicit.denumire,
+            relatie=d.get("relatie", ""),
         )
 
 
@@ -122,6 +132,8 @@ class ScopCorelat:
 # adevărat pentru orice implementare CORE — ce se schimbă în felul de a lucra —, fără să repete
 # lista din capitolul de beneficii: acolo se enumeră funcțional, aici se spune pe scurt de ce
 # contează. Un client cu miză proprie își pune propriul text prin `VALOARE`.
+SOLUTIE_IMPLICITA = "Charisma ERP CORE"
+
 VALOARE_IMPLICITA = (
     "Activitatea se mută pe un singur sistem, în care documentul primar se operează o dată și "
     "produce automat efectul în stoc, în evidența partenerilor și în contabilitate. Dispar "
@@ -151,7 +163,8 @@ def _prima_fraza(text: str) -> str:
 
 
 def _cap1_scop(doc, client: Client, corelat: ScopCorelat, nr: int,
-               valoare: str | list[str] | None = None) -> None:
+               valoare: str | list[str] | None = None,
+               solutie: str = SOLUTIE_IMPLICITA) -> None:
     """Capitolul 1: cui ne adresăm, ce rol are documentul, ce aduce implementarea.
 
     Nu mai anunță structura pe capitole. O listă de capitole repetă cuprinsul și, cum capitolele
@@ -163,7 +176,7 @@ def _cap1_scop(doc, client: Client, corelat: ScopCorelat, nr: int,
 
     # „la FERMADOR S.R.L." se termină deja cu punct: adăugat încă unul, iese „S.R.L..".
     rol = _fraza(f"Rolul documentului. Prezentul document descrie soluția pe care TotalSoft o "
-                 f"propune pentru acoperirea ariilor integrate Charisma ERP CORE la {client.nume}")
+                 f"propune pentru acoperirea ariilor integrate {solutie} la {client.nume}")
     stil.para(doc,
         f"{rol} El delimitează "
         f"scopul funcțional ofertat — ce anume se configurează, se dezvoltă și se pune în "
@@ -171,10 +184,10 @@ def _cap1_scop(doc, client: Client, corelat: ScopCorelat, nr: int,
         f"și rămâne referința față de care se validează implementarea.")
 
     if corelat.exista:
-        stil.para(doc,
+        stil.para(doc, corelat.relatie or (
             f"Relația cu {corelat.denumire}. {corelat.arie_acoperita or PLACEHOLDER} face obiectul "
             f"documentului {corelat.titlu or PLACEHOLDER}. Cele două documente sunt complementare și "
-            f"nu se suprapun; capitolul de delimitare detaliază explicit granița dintre ele.")
+            f"nu se suprapun; capitolul de delimitare detaliază explicit granița dintre ele."))
 
     bucati = [valoare] if isinstance(valoare, str) else list(valoare or []) or [VALOARE_IMPLICITA]
     stil.para(doc, f"Ce aduce implementarea. {bucati[0]}")
@@ -307,7 +320,7 @@ def _cap_context(doc, client: Client, nr: int) -> None:
                 "roluri distincte:")
             stil.bullets(doc, client.entitati)
             stil.para(doc,
-                "Soluția folosește o bază de date comună, cu locații distincte și drepturi de "
+                "Charisma ERP folosește o bază de date comună, cu locații distincte și drepturi de "
                 "utilizator alocate pe locație. Documentele operaționale se înregistrează la "
                 "locația care le generează, evidența contabilă rămâne unică la nivelul societății, "
                 "iar situațiile se pot obține pe o singură locație sau centralizat.")
@@ -317,7 +330,7 @@ def _cap_context(doc, client: Client, nr: int) -> None:
                 "Activitatea se desfășoară pe mai multe societăți, cu roluri distincte:")
             stil.bullets(doc, client.entitati)
             stil.para(doc,
-                "Soluția folosește o bază de date comună, cu locații distincte și drepturi de "
+                "Charisma ERP folosește o bază de date comună, cu locații distincte și drepturi de "
                 "utilizator alocate pe locație. Fiecare entitate își păstrează propriile documente, "
                 "propria contabilitate și propriile declarații.")
         urm = 3
@@ -335,8 +348,14 @@ def _cap_context(doc, client: Client, nr: int) -> None:
     stil.bullets(doc, client.obiective or [PLACEHOLDER])
 
 
-def _cap_abordare(doc, nr: int) -> None:
-    """Abordarea și metodologia, pe două subcapitole, ca în documentele de scop TotalSoft."""
+def _cap_abordare(doc, nr: int, calendar: list | None = None,
+                  nota_calendar: str = "") -> None:
+    """Abordarea și metodologia, cu un al treilea subcapitol când se dă un calendar.
+
+    `calendar` — rânduri (etapa, ce cuprinde, săptămânile), ca în documentele de scop ale
+    verticalelor. Calendarul stă aici, nu în capitol propriu: etapele lui sunt fazele descrise
+    în metodologie, puse pe săptămâni.
+    """
     stil.heading(doc, f"{nr}. Abordarea și metodologia de implementare", 1)
 
     stil.heading(doc, f"{nr}.1. Abordarea propusă", 2)
@@ -378,6 +397,145 @@ def _cap_abordare(doc, nr: int) -> None:
         "Client, Project Manager, Consultant și Suport tehnic; o persoană poate îndeplini mai multe "
         "roluri.")
 
+    if calendar:
+        stil.heading(doc, f"{nr}.3. Calendar de implementare (estimativ)", 2)
+        stil.tabel(doc, ["Etapa", "Ce cuprinde", "Săptămânile"], calendar,
+                   latimi=[3.4, 9.8, 2.8])
+        if nota_calendar:
+            stil.para(doc, nota_calendar)
+
+
+# Rolurile și responsabilitățile pe etape sunt aceleași la orice implementare Charisma: se scriu
+# aici o singură dată, cu numele beneficiarului pus la rulare, și se pot înlocui din conținutul
+# clientului când proiectul are roluri proprii (un consultant tehnic pentru echipamente, de pildă).
+def _roluri_implicite(client: Client) -> list[list[str]]:
+    nume = client.nume
+    return [
+        ["Sponsor proiect", "TotalSoft",
+         "Asigură resursele proiectului și este punctul de escaladare din partea TotalSoft."],
+        ["Manager client", "TotalSoft", f"Relația comercială și contractuală cu {nume}."],
+        ["Project Manager", "TotalSoft",
+         "Planul și calendarul, raportarea stării, riscurile, cererile de modificare."],
+        ["Consultanți de business", "TotalSoft",
+         "Analiza, specificația, configurarea, testarea internă, instruirea utilizatorilor-cheie, "
+         "asistența la testarea de acceptanță și la pornire."],
+        ["Consultant tehnic", "TotalSoft",
+         "Instalarea mediilor de test și de producție, migrarea datelor, asistența tehnică."],
+        ["Sponsor proiect", nume,
+         "Își asumă noul mod de lucru; decide prioritățile, cererile de modificare și acceptanța."],
+        ["Utilizatori-cheie", nume,
+         "Câte unul pe fiecare arie funcțională: participă la analiză, validează specificația pe "
+         "aria lor, execută testarea de acceptanță și îi instruiesc pe ceilalți utilizatori."],
+        ["Administrator de sistem", nume,
+         "Serverul, mediile de lucru, accesul echipei TotalSoft, drepturile utilizatorilor."],
+    ]
+
+
+def _etape_implicite(client: Client) -> list[list[str]]:
+    nume = client.nume
+    return [
+        ["Inițiere", "Kick-off, planul de proiect și de comunicare.",
+         "Desemnează utilizatorii-cheie și administratorul de sistem."],
+        ["Analiză", "Conduce sesiunile pe fiecare arie funcțională.",
+         "Participă cu responsabilii ariilor; confirmă structura de gestiuni și de locații."],
+        ["Specificație", "Redactează specificația de implementare.",
+         "Validează specificația, arie cu arie."],
+        ["Configurare și import", "Configurează sistemul și importă datele.",
+         "Pregătește datele în șabloanele TotalSoft; asigură serverul, mediul de test și accesul."],
+        ["Testare internă și instruire",
+         "Testează fluxurile complete; instruiește utilizatorii-cheie.",
+         "Utilizatorii-cheie participă la instruire."],
+        ["Testare de acceptanță", "Asistă testarea.",
+         "Execută testele pe fluxurile complete și semnează acceptanța."],
+        ["Pornire și asistență",
+         "Asistență la pornire și în perioada de stabilizare; documentația și predarea către "
+         "suport.",
+         f"Operează activitatea în Charisma; utilizatorii-cheie îi instruiesc pe ceilalți "
+         f"utilizatori."],
+    ]
+
+
+def _cap_organizare(doc, client: Client, nr: int, roluri: list | None = None,
+                    etape: list | None = None, guvernanta: str = "") -> None:
+    """Cine ce face în proiect: rolurile, forul de decizie și responsabilitățile pe etape."""
+    stil.heading(doc, f"{nr}. Organizarea proiectului și guvernanța", 1)
+
+    stil.heading(doc, f"{nr}.1. Roluri și responsabilități", 2)
+    stil.tabel(doc, ["Rol", "Partea", "Responsabilități"],
+               roluri or _roluri_implicite(client), latimi=[3.4, 2.4, 10.2])
+    stil.para(doc, "O persoană poate îndeplini mai multe roluri. Echipa fiecărei părți se "
+                   "nominalizează la inițierea proiectului.")
+
+    stil.heading(doc, f"{nr}.2. Guvernanța", 2)
+    stil.para(doc, guvernanta or (
+        "Proiectul pornește cu o ședință de kick-off, în care se aprobă planul de proiect și "
+        "planul de comunicare. Pe parcurs, starea proiectului se urmărește în ședințe de status, "
+        "iar deciziile care depășesc nivelul echipei de proiect — priorități, cereri de "
+        "modificare, acceptanță, efectul unei premise neîndeplinite — se iau în comitetul de "
+        "coordonare, cu participarea conducerii ambelor părți. Planul și bugetul se actualizează "
+        "după fiecare decizie a comitetului."))
+
+    stil.heading(doc, f"{nr}.3. Responsabilități pe etape", 2)
+    stil.tabel(doc, ["Etapa", "TotalSoft", client.nume],
+               etape or _etape_implicite(client), latimi=[3.0, 6.5, 6.5])
+
+
+def _cap_structura_oferta(doc, nr: int, componente: list, intro: str = "",
+                          nota: str = "") -> None:
+    """Ce cuprinde oferta, pe componente livrate și acceptate separat."""
+    stil.heading(doc, f"{nr}. Structura ofertei", 1)
+    stil.para(doc, intro or (
+        "Efortul și valoarea fiecărei componente sunt în estimarea de buget atașată, care "
+        "reprezintă plafonul pentru scopul descris în acest document."))
+    stil.tabel(doc, ["Componenta", "Ce cuprinde", "Când se livrează", "Cum se acceptă"],
+               componente, latimi=[2.8, 7.4, 2.6, 3.2])
+    if nota:
+        stil.para(doc, nota)
+
+
+def _cap_ipoteze(doc, nr: int, ipoteze: list) -> None:
+    """Ipotezele estimării: ce s-a presupus și ce se întâmplă dacă realitatea diferă.
+
+    Rândurile sunt (ipoteza, ce se întâmplă dacă diferă); codul P1, P2… se pune aici, ca
+    numerotarea să nu se întrețină de mână în conținutul clientului.
+    """
+    stil.heading(doc, f"{nr}. Ipotezele care stau la baza estimării", 1)
+    randuri = [[f"P{i}", a, b] for i, (a, b) in enumerate(ipoteze, start=1)] or \
+              [["P1", PLACEHOLDER, PLACEHOLDER]]
+    stil.tabel(doc, ["Nr.", "Ipoteza", "Dacă situația reală diferă"], randuri,
+               latimi=[1.2, 8.0, 6.8])
+
+
+def _cap_acceptanta(doc, client: Client, nr: int, livrabile: list,
+                    intro_cereri: str = "") -> None:
+    """Cum intră o cerință nouă în scop și cum se acceptă ce s-a livrat."""
+    stil.heading(doc, f"{nr}. Cereri de modificare și acceptanță", 1)
+
+    stil.heading(doc, f"{nr}.1. Cererile de modificare", 2)
+    stil.para(doc, intro_cereri or (
+        "Este firesc ca în analiză cerințele să se detalieze. Cerințele care necesită configurări "
+        "specifice avansate, peste funcționalitățile descrise în acest document, se transpun în "
+        "cereri de modificare. Întrucât orice modificare a obiectului influențează bugetul sau "
+        "durata, cererea urmează pașii de mai jos:"))
+    stil.bullets(doc, [
+        f"Cererea o formulează {client.nume} sau rezultă din analiză și se înregistrează la "
+        f"Project Manager.",
+        "TotalSoft o descrie și estimează efortul și efectul asupra calendarului.",
+        f"{client.nume} decide implementarea, în comitetul de coordonare.",
+        "Cererea aprobată se consemnează în specificația de implementare sau într-o anexă la "
+        "contract, iar planul și bugetul se actualizează.",
+    ])
+    stil.para(doc, "O cerere care nu a parcurs acești pași nu modifică scopul, calendarul sau "
+                   "bugetul.")
+
+    stil.heading(doc, f"{nr}.2. Acceptanța", 2)
+    stil.para(doc, "Fiecare fază se încheie cu livrabilele ei, recepționate prin documente de "
+                   "acceptanță de fază. Componentele ofertei se acceptă separat, pe criteriile "
+                   "de mai jos.")
+    stil.tabel(doc, ["Livrabil", "Criteriul de acceptare", "Cum se consemnează"],
+               livrabile or [[PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]],
+               latimi=[3.6, 8.4, 4.0])
+
 
 def _scrie_suplimentar_propriu(doc, e: Suplimentar, eticheta: str) -> None:
     stil.heading(doc, f"{eticheta}. {e.titlu}", 2)
@@ -403,14 +561,25 @@ def _scrie_suplimentar_propriu(doc, e: Suplimentar, eticheta: str) -> None:
 
 
 def _cap_solutie(doc, client: Client, sectiuni, suplimentare: list[Suplimentar], nr: int,
-                 flux=None, ordine=None, denumire_corelat: str | None = None) -> None:
-    """Capitolul 4: standardul CORE, elementele suplimentare și, opțional, fluxul operațional.
+                 flux=None, ordine=None, denumire_corelat: str | None = None,
+                 solutie: str = SOLUTIE_IMPLICITA, grupuri: list[dict] | None = None) -> int:
+    """Capitolul soluției: standardul CORE, elementele suplimentare și, opțional, fluxul.
 
     `ordine` — lista care dictează ordinea subcapitolelor: chei de secțiune CORE amestecate cu
     titluri de elemente suplimentare cu capitol propriu. Fără ea, se scriu secțiunile CORE în
     ordinea canonică, apoi elementele cu capitol propriu.
     `flux` — rânduri (etapă, ce se întâmplă în Charisma, rezultat) pentru primul subcapitol.
+    `grupuri` — când soluția cuprinde două familii de module, fiecare își ia capitolul ei, cu
+    subcapitolele proprii, în loc să intre toate într-o singură listă. Un grup e
+    `{"titlu": …, "intro": …, "ordine": […]}`; reunite, ordinele grupurilor trebuie să acopere
+    exact o dată fiecare secțiune și fiecare element cu capitol propriu. `ordine` și `grupuri`
+    se exclud: una spune un capitol, cealaltă mai multe.
+
+    Întoarce numărul de capitole scrise, ca numerotarea să curgă mai departe.
     """
+    if grupuri and ordine:
+        raise ValueError("`ordine` și `grupuri` nu se folosesc împreună: una descrie un singur "
+                         "capitol de soluție, cealaltă mai multe.")
     pe_modul: dict[str, list[Suplimentar]] = {}
     proprii: dict[str, Suplimentar] = {}
     for e in suplimentare:
@@ -446,47 +615,83 @@ def _cap_solutie(doc, client: Client, sectiuni, suplimentare: list[Suplimentar],
         raise ValueError("Elemente atașate unor module care nu intră în document: "
                          + ", ".join(sorted(necunoscute)))
 
-    stil.heading(doc, f"{nr}. Soluția ofertată — Charisma ERP CORE", 1)
-    stil.para(doc,
-        f"Capitolul descrie funcționalitățile Charisma ERP CORE care intră în scopul implementării "
-        f"la {client.nume}, pe module, cu fluxurile operaționale acoperite.")
-
-    index = 1
-    if flux:
-        stil.heading(doc, f"{nr}.{index}. Fluxul operațional acoperit", 2)
-        # „în {denumire}” cere acuzativ, deci merge cu forma nominativa a denumirii; „aparține”
-        # ar cere dativ si ar produce un acord greșit.
-        trimitere = (f" Ce este tratat în {denumire_corelat} este marcat ca atare."
-                     if denumire_corelat else "")
-        stil.para(doc,
-            "Tabelul urmărește lanțul acoperit de prezentul document, etapă cu etapă." + trimitere)
-        stil.tabel(doc, ["Etapa", "Ce se întâmplă în Charisma", "Rezultat"], flux,
-                   latimi=[3.4, 9.0, 4.2])
-        index += 1
-
     pe_cheie = {s.cheie: s for s in sectiuni}
-    if ordine:
-        necunoscute_ordine = [x for x in ordine if x not in pe_cheie and x not in proprii]
+
+    def _verifica(secvente: list[list]) -> None:
+        """Reunite, secvențele acoperă exact o dată fiecare secțiune și fiecare element propriu."""
+        toate = [x for s in secvente for x in s]
+        necunoscute_ordine = [x for x in toate if x not in pe_cheie and x not in proprii]
         if necunoscute_ordine:
             raise ValueError("Ordine de capitol necunoscută: " + ", ".join(necunoscute_ordine))
-        lipsa = [c for c in pe_cheie if c not in ordine] + [t for t in proprii if t not in ordine]
+        repetate = sorted({x for x in toate if toate.count(x) > 1})
+        if repetate:
+            raise ValueError("Elemente scrise de mai multe ori: " + ", ".join(repetate))
+        lipsa = [c for c in pe_cheie if c not in toate] + [t for t in proprii if t not in toate]
         if lipsa:
             raise ValueError("Elemente absente din ordinea declarată: " + ", ".join(lipsa))
-        secventa = ordine
-    else:
-        secventa = [s.cheie for s in sectiuni] + list(proprii)
 
-    for cheie in secventa:
-        if cheie in pe_cheie:
-            scrie_sectiune(doc, pe_cheie[cheie], f"{nr}.{index}", nivel=1, dupa_sectiune=_dupa)
-        else:
-            _scrie_suplimentar_propriu(doc, proprii[cheie], f"{nr}.{index}")
-        index += 1
+    def _scrie_capitol(numar: int, titlu: str, intro: str, secventa: list,
+                       cu_flux: bool) -> None:
+        stil.heading(doc, f"{numar}. {titlu}", 1)
+        stil.para(doc, intro)
+        index = 1
+        if cu_flux and flux:
+            stil.heading(doc, f"{numar}.{index}. Fluxul operațional acoperit", 2)
+            # „în {denumire}” cere acuzativ, deci merge cu forma nominativa a denumirii;
+            # „aparține” ar cere dativ si ar produce un acord greșit.
+            trimitere = (f" Ce este tratat în {denumire_corelat} este marcat ca atare."
+                         if denumire_corelat else "")
+            stil.para(doc, "Tabelul urmărește lanțul acoperit de prezentul document, etapă cu "
+                           "etapă." + trimitere)
+            stil.tabel(doc, ["Etapa", "Ce se întâmplă în Charisma", "Rezultat"], flux,
+                       latimi=[3.4, 9.0, 4.2])
+            index += 1
+        for cheie in secventa:
+            if cheie in pe_cheie:
+                scrie_sectiune(doc, pe_cheie[cheie], f"{numar}.{index}", nivel=1,
+                               dupa_sectiune=_dupa)
+            else:
+                _scrie_suplimentar_propriu(doc, proprii[cheie], f"{numar}.{index}")
+            index += 1
+
+    if grupuri:
+        _verifica([list(g.get("ordine") or []) for g in grupuri])
+        for i, g in enumerate(grupuri):
+            titlu = g.get("titlu") or f"Soluția ofertată — {solutie}"
+            implicit = (f"Capitolul descrie funcționalitățile care intră în scopul implementării "
+                        f"la {client.nume}, pe module, cu fluxurile operaționale acoperite.")
+            _scrie_capitol(nr + i, titlu, g.get("intro") or implicit,
+                           list(g.get("ordine") or []), cu_flux=(i == 0))
+        return len(grupuri)
+
+    secventa = list(ordine) if ordine else [s.cheie for s in sectiuni] + list(proprii)
+    if ordine:
+        _verifica([secventa])
+    _scrie_capitol(nr, f"Soluția ofertată — {solutie}",
+                   f"Capitolul descrie funcționalitățile {solutie} care intră în scopul "
+                   f"implementării la {client.nume}, pe module, cu fluxurile operaționale "
+                   f"acoperite.", secventa, cu_flux=True)
+    return 1
 
 
-def _cap_beneficii(doc, beneficii: list[str], nr: int) -> None:
+def _cap_beneficii(doc, beneficii: list, nr: int, intro: str = "",
+                   antet: list[str] | None = None) -> None:
+    """Beneficiile, în una din două forme, după cum vine conținutul clientului.
+
+    Buline, când `beneficii` sunt șiruri — forma veche, pe care o folosesc documentele deja
+    livrate. Tabel „ce s-a cerut / cum răspunde soluția / ce câștigă compania", când sunt
+    rânduri de câte trei: așa se vede, pe fiecare cerință formulată în discuții, ce se schimbă
+    în lucrul de zi cu zi, fără ca beneficiul să fie o afirmație generală.
+    """
     stil.heading(doc, f"{nr}. Beneficiile soluției", 1)
-    stil.bullets(doc, beneficii or [PLACEHOLDER])
+    if intro:
+        stil.para(doc, intro)
+    pe_randuri = bool(beneficii) and all(isinstance(b, (list, tuple)) for b in beneficii)
+    if pe_randuri:
+        stil.tabel(doc, antet or ["Ce s-a cerut", "Cum răspunde soluția", "Ce câștigă compania"],
+                   [list(b) for b in beneficii], latimi=[5.2, 5.4, 5.4])
+    else:
+        stil.bullets(doc, beneficii or [PLACEHOLDER])
 
 
 _FORME_ACOPERIRE = ("apdn", "trei-grupe")
@@ -501,6 +706,10 @@ _GRUPE_APDN = {
     "D": ("Cerințe care necesită definire prin analiză dedicată (D)",
           "Elementele de mai jos nu pot fi dimensionate pe baza informațiilor disponibile în "
           "această etapă și nu sunt cuprinse în efortul ofertat."),
+    "M": ("Module și funcționalități Charisma ofertate distinct (M)",
+          "Platforma are module și aplicații dedicate pentru zonele de mai jos. Ele nu fac parte "
+          "din pachetul Charisma ERP CORE și nu sunt cuprinse în efortul ofertat prin prezentul "
+          "document: fiecare este o soluție ofertată cu buget distinct, într-o etapă ulterioară."),
     "N": ("Cerințe în afara scopului acestui document (N)",
           "Zonele de mai jos aparțin altor module sau produse și se ofertează distinct."),
 }
@@ -514,10 +723,71 @@ _GRUPE_TREI = (
     ("Elemente acoperite parțial sau care necesită analiză dedicată", ("P", "D"),
      "Pentru elementele de mai jos mecanismul de bază este disponibil, însă forma finală sau "
      "dimensionarea depind de decizii care se iau în analiză."),
+    ("Module și funcționalități Charisma în afara scopului ofertat", ("M",),
+     "Ariile de mai jos au soluție pe platforma Charisma, însă în afara pachetului ERP CORE: "
+     "module și aplicații dedicate sau funcționalități construite pe modul de lucru al companiei. "
+     "Niciuna nu este cuprinsă în efortul ofertat prin prezentul document — fiecare este o soluție "
+     "ofertată cu buget distinct, într-o etapă ulterioară. Sunt enumerate pentru ca imaginea "
+     "soluției să fie completă și pentru ca punctele în care ating scopul ofertat să fie vizibile."),
     ("Arii în afara scopului acestui document", ("N",),
-     "Ariile de mai jos aparțin altor module, altor produse sau altor secțiuni ale ofertei și se "
-     "ofertează distinct."),
+     "Ariile de mai jos nu fac obiectul prezentului document și nu sunt cuprinse în efortul "
+     "ofertat."),
 )
+
+
+def _numeral(n: int, substantiv_singular: str, substantiv_plural: str) -> str:
+    """„un element", „4 elemente", „23 de elemente" — numeralul românesc cere „de" de la 20."""
+    if n == 1:
+        return f"1 {substantiv_singular}"
+    rest = n % 100
+    de = "de " if n >= 20 and (rest == 0 or rest >= 20) else ""
+    return f"{n} {de}{substantiv_plural}"
+
+
+def _grup_numarat(n: int, singular: str, plural: str) -> str:
+    """„1 acoperit integral" / „14 acoperite integral" — participiul se acordă cu numărul."""
+    return f"{n} {singular if n == 1 else plural}"
+
+
+# Etichetele din fraza de sinteză, pe forma capitolului. În forma cu trei grupe fraza trebuie să
+# numească chiar grupele care urmează, altfel anunță patru încadrări și afișează trei — defect
+# reparat de mână la Teldo v9, aici reparat la sursă.
+_SINTEZA_APDN = [
+    (("A",), "acoperit integral", "acoperite integral"),
+    (("P",), "acoperit parțial", "acoperite parțial"),
+    (("D",), "care necesită definire prin analiză dedicată",
+     "care necesită definire prin analiză dedicată"),
+    (("M",), "acoperit de un modul Charisma ofertat distinct",
+     "acoperite de module Charisma ofertate distinct"),
+    (("N",), "ofertat distinct", "ofertate distinct"),
+]
+_SINTEZA_TREI = [
+    (("A",), "inclus explicit în efortul ofertat", "incluse explicit în efortul ofertat"),
+    (("P", "D"), "acoperit parțial sau care necesită analiză dedicată",
+     "acoperite parțial sau care necesită analiză dedicată"),
+    (("M",), "acoperit de un modul Charisma ofertat distinct",
+     "acoperite de module Charisma ofertate distinct"),
+    (("N",), "în afara scopului acestui document",
+     "în afara scopului acestui document"),
+]
+
+# Toate încadrările recunoscute. Lista e sursa pentru numărătoare și pentru verificarea că
+# nicio cerință nu rămâne pe dinafară: o literă nouă trebuie adăugată și într-o grupă, altfel
+# rândurile ei ar dispărea din document fără niciun semn.
+_INCADRARI = ("A", "P", "D", "M", "N")
+
+
+def _fraza_de_acoperire(numar: dict[str, int], forma: str) -> str:
+    """Câte elemente au fost analizate și cum se împart. Încadrările fără elemente se sar."""
+    total = sum(numar.values())
+    bucati = [_grup_numarat(n, s, p)
+              for chei, s, p in (_SINTEZA_APDN if forma == "apdn" else _SINTEZA_TREI)
+              if (n := sum(numar.get(k, 0) for k in chei))]
+    if len(bucati) > 1:
+        enumerare = ", ".join(bucati[:-1]) + f" și {bucati[-1]}"
+    else:
+        enumerare = bucati[0]
+    return f"Au fost analizate {_numeral(total, 'element', 'elemente')}: {enumerare}."
 
 
 def _cap_acoperire(doc, cerinte: list[Cerinta], nr: int, forma: str = "apdn") -> None:
@@ -528,11 +798,21 @@ def _cap_acoperire(doc, cerinte: list[Cerinta], nr: int, forma: str = "apdn") ->
     titlu_cap = ("Analiza de acoperire a cerințelor" if forma == "apdn"
                  else "Scopul ofertat și delimitări")
     stil.heading(doc, f"{nr}. {titlu_cap}", 1)
-    stil.para(doc,
-        "Capitolul precizează, pentru claritate contractuală, ce intră în efortul ofertat, ce este "
-        "acoperit parțial și ce rămâne în afara scopului. O arie neacoperită nu înseamnă o cerință "
-        "refuzată: înseamnă că soluția și efortul aferent nu pot fi definite pe baza informațiilor "
-        "disponibile în această etapă.")
+    # Intro-ul numește chiar grupele care urmează: într-un document cu module ofertate distinct,
+    # „acoperit parțial" anunță o grupă care nu există, iar grupa care există rămâne nespusă.
+    if any(c.incadrare == "M" for c in cerinte):
+        stil.para(doc,
+            "Capitolul precizează, pentru claritate contractuală, ce intră în efortul ofertat, ce "
+            "se poate acoperi cu module ofertate distinct și ce rămâne în afara scopului. O arie "
+            "neacoperită nu înseamnă o cerință refuzată: înseamnă că se livrează printr-un modul "
+            "ofertat separat sau că soluția și efortul aferent nu pot fi definite pe baza "
+            "informațiilor disponibile în această etapă.")
+    else:
+        stil.para(doc,
+            "Capitolul precizează, pentru claritate contractuală, ce intră în efortul ofertat, ce "
+            "este acoperit parțial și ce rămâne în afara scopului. O arie neacoperită nu înseamnă "
+            "o cerință refuzată: înseamnă că soluția și efortul aferent nu pot fi definite pe baza "
+            "informațiilor disponibile în această etapă.")
 
     index = 1
     if forma == "apdn":
@@ -558,14 +838,19 @@ def _cap_acoperire(doc, cerinte: list[Cerinta], nr: int, forma: str = "apdn") ->
                                      "informațiile transmise de beneficiar.")
         return
 
-    numar = {k: sum(1 for c in cerinte if c.incadrare == k) for k in ("A", "P", "D", "N")}
-    stil.para(doc,
-        f"Au fost analizate {len(cerinte)} elemente: {numar['A']} sunt acoperite integral, "
-        f"{numar['P']} sunt acoperite parțial, {numar['D']} necesită definire prin analiză "
-        f"dedicată, iar {numar['N']} se ofertează distinct.")
+    numar = {k: sum(1 for c in cerinte if c.incadrare == k) for k in _INCADRARI}
+    necunoscute = sorted({c.incadrare for c in cerinte} - set(_INCADRARI))
+    if necunoscute:
+        raise ValueError(f"Încadrări necunoscute în cerințe: {', '.join(necunoscute)}. "
+                         f"Valori acceptate: {', '.join(_INCADRARI)}")
+    stil.para(doc, _fraza_de_acoperire(numar, forma))
 
     grupe = ([(t, (k,), i) for k, (t, i) in _GRUPE_APDN.items()] if forma == "apdn"
              else list(_GRUPE_TREI))
+    acoperite = {k for _, chei, _ in grupe for k in chei}
+    if set(_INCADRARI) - acoperite:
+        raise ValueError(f"Forma {forma!r} nu are grupă pentru încadrările "
+                         f"{', '.join(sorted(set(_INCADRARI) - acoperite))}")
     for titlu, chei, intro in grupe:
         grup = [c for c in cerinte if c.incadrare in chei]
         if not grup:
@@ -694,10 +979,18 @@ def genereaza(cfg: dict, cale_iesire, client: Client | None = None,
               delimitare: list | None = None,
               flux_operational: list | None = None,
               ordine_cap4: list | None = None,
+              grupuri_solutie: list | None = None,
               delimitare_intro: str | None = None,
               premise_extra: dict[str, list[str]] | None = None,
               lant_valoric: dict | None = None,
               valoare: str | list[str] | None = None,
+              calendar: list | None = None,
+              nota_calendar: str = "",
+              beneficii_intro: str = "",
+              organizare: dict | None = None,
+              oferta: dict | None = None,
+              ipoteze: list | None = None,
+              acceptanta: list | None = None,
               scoate_buline: list[str] | None = None,
               scoate_fluxuri: list[str] | None = None,
               reformulari: list[tuple[str, str]] | None = None):
@@ -724,6 +1017,12 @@ def genereaza(cfg: dict, cale_iesire, client: Client | None = None,
         "numerotare", "Pag. {PAGE} / {NUMPAGES}"))
 
     d = cfg.get("document", {})
+    # Numele soluției ofertate. Implicit „Charisma ERP CORE", fiindcă asta descriu documentele
+    # generate de aici; un document care cuprinde și un alt modul al platformei îl schimbă din
+    # configurare, altfel capitolul 1 și titlul capitolului de soluție ar anunța mai puțin decât
+    # cuprinde documentul. `aria_acoperita` înlocuiește rândul de pe copertă, unde enumerarea
+    # secțiunilor CORE nu mai este, singură, aria acoperită.
+    solutie = d.get("solutie") or SOLUTIE_IMPLICITA
     stil.rescrie_proprietati(
         doc,
         titlu=f"{d.get('titlu', '')} | {client.nume}".strip(" |"),
@@ -736,14 +1035,18 @@ def genereaza(cfg: dict, cale_iesire, client: Client | None = None,
     stil.tabel(doc, ["Element", "Detaliu"], [
         ["Beneficiar", client.nume_complet or client.nume],
         ["Furnizor", d.get("furnizor", "TotalSoft S.A.")],
-        ["Aria acoperită", "Charisma ERP CORE: " + ", ".join(s.titlu for s in sectiuni)],
+        ["Aria acoperită", d.get("aria_acoperita")
+         or f"{solutie}: " + ", ".join(s.titlu for s in sectiuni)],
         ["Documente corelate", corelat.titlu or "—"],
         ["Versiune document", d.get("versiune", "1.0")],
         ["Elaborat de", d.get("elaborat_de", "Echipa de consultanță TotalSoft, Delivery ERP")],
     ], latimi=[4.5, 12.0])
 
+    if cap.get("cuprins", False):
+        stil.cuprins(doc)
+
     nr = 1
-    _cap1_scop(doc, client, corelat, nr, valoare); nr += 1
+    _cap1_scop(doc, client, corelat, nr, valoare, solutie=solutie); nr += 1
     if cap.get("context", True):
         _cap_context(doc, client, nr); nr += 1
     # Abordarea si metodologia descriu munca noastra, nu solutia oferita, deci nu intra
@@ -753,12 +1056,23 @@ def genereaza(cfg: dict, cale_iesire, client: Client | None = None,
     if lant_valoric and cap.get("lant_valoric", True):
         _cap_lant_valoric(doc, client, lant_valoric, nr); nr += 1
     if cap.get("abordare", False):
-        _cap_abordare(doc, nr); nr += 1
-    _cap_solutie(doc, client, sectiuni, suplimentare, nr,
-                 flux=flux_operational, ordine=ordine_cap4,
-                 denumire_corelat=corelat.denumire if corelat.exista else None); nr += 1
+        _cap_abordare(doc, nr, calendar=calendar, nota_calendar=nota_calendar); nr += 1
+    # Organizarea proiectului sta intre metodologie si solutie, ca la documentele de scop ale
+    # verticalelor: cititorul vede cine lucreaza inainte sa intre in ce se livreaza.
+    if cap.get("organizare", False):
+        org = organizare or {}
+        _cap_organizare(doc, client, nr, roluri=org.get("roluri"), etape=org.get("etape"),
+                        guvernanta=org.get("guvernanta", "")); nr += 1
+    nr += _cap_solutie(doc, client, sectiuni, suplimentare, nr,
+                       flux=flux_operational, ordine=ordine_cap4,
+                       denumire_corelat=corelat.denumire if corelat.exista else None,
+                       solutie=solutie, grupuri=grupuri_solutie)
     if cap.get("beneficii", True):
-        _cap_beneficii(doc, beneficii or [], nr); nr += 1
+        _cap_beneficii(doc, beneficii or [], nr, intro=beneficii_intro); nr += 1
+    if cap.get("structura_oferta", False):
+        of = oferta or {}
+        _cap_structura_oferta(doc, nr, of.get("componente") or [],
+                              intro=of.get("intro", ""), nota=of.get("nota", "")); nr += 1
     if cap.get("acoperire", True):
         _cap_acoperire(doc, acoperire or [], nr,
                        forma=(cfg.get('stil', {}) or {}).get('forma_acoperire', 'apdn'))
@@ -768,8 +1082,12 @@ def genereaza(cfg: dict, cale_iesire, client: Client | None = None,
         nr += 1
     if cap.get("premise", True):
         _cap_premise(doc, nr, premise_extra); nr += 1
+    if cap.get("ipoteze", False):
+        _cap_ipoteze(doc, nr, ipoteze or []); nr += 1
     if cap.get("confirmari", True):
         _cap_confirmari(doc, confirmari or [], nr); nr += 1
+    if cap.get("acceptanta", False):
+        _cap_acceptanta(doc, client, nr, acceptanta or []); nr += 1
     if cap.get("sinteza", True):
         _cap_sinteza(doc, sectiuni, suplimentare, nr); nr += 1
     if cap.get("validare", True):

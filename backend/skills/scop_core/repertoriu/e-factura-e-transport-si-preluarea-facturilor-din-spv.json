@@ -1,0 +1,53 @@
+{
+ "cheie": "e-factura-e-transport-si-preluarea-facturilor-din-spv",
+ "denumire": "e-Factura, e-Transport și preluarea facturilor din SPV",
+ "capitol": "contabilitate",
+ "incadrare": "Inclus",
+ "termeni": [
+  "anaf",
+  "emitere",
+  "factura",
+  "facturilor",
+  "fs1",
+  "fs2",
+  "fs3",
+  "furnizor",
+  "preluarea",
+  "spv",
+  "transport"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "e-Factura, e-Transport și preluarea facturilor din SPV",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Schimbul de documente cu ANAF se face din platformă, pe baza documentelor deja operate, fără lucru separat în aplicațiile autorității.",
+   "puncte": [
+    "Facturile emise se transmit către Spațiul Privat Virtual, cu urmărirea stării fiecărui document.",
+    "Facturile emise de furnizori se preiau din Spațiul Privat Virtual și se înregistrează ca documente de achiziție dintr-un singur ecran, fără să se aștepte exemplarul fizic sau pe e-mail.",
+    "Codul de e-Transport se generează din documentul de livrare și se transmite către platforma dedicată, pentru transporturile care intră în obligația de raportare."
+   ],
+   "fluxuri": [
+    {
+     "cod": "FS1",
+     "flux": "e-Factura: emitere",
+     "presupune": "Transmiterea facturilor de vânzare validate către SPV, în formatul cerut, cu urmărirea stării fiecărui document."
+    },
+    {
+     "cod": "FS2",
+     "flux": "e-Factura: preluarea facturilor de furnizor",
+     "presupune": "Preluarea facturilor primite din SPV și generarea documentului de achiziție, cu asocierea partenerului și a articolelor."
+    },
+    {
+     "cod": "FS3",
+     "flux": "e-Transport",
+     "presupune": "Generarea codului din documentul de livrare și transmiterea lui către platforma e-Transport."
+    }
+   ],
+   "nota": "Precizare privind acoperirea. Decontul de TVA, declarațiile informative, fișierul standard de control fiscal, verificarea încadrării partenerilor în scopuri de TVA și exigibilitatea facturilor sunt acoperite de fluxurile C5 și C6 ale modulului Contabilitate. Generarea altor declarații sau a rapoartelor legale în alt format decât cele existente în platformă nu face obiectul prezentului document."
+  }
+ ]
+}

@@ -287,6 +287,42 @@ def adauga(el: Element, cale: Path | str | None = None) -> Path:
     return scrie(el, cale)
 
 
+def curata(produse: set[tuple[str, str]], cale: Path | str | None = None) -> tuple[list[str], list[str]]:
+    """Scoate din repertoriu ce nu mai e produs de niciun modul de conținut.
+
+    `produse` — perechile (cheie, client) culese de `seminteaza` la rularea curentă. Repertoriul
+    e o proiecție a modulelor `continut_<client>.py`: dacă un element a fost scos de acolo sau
+    redenumit, el nu mai are ce căuta aici. Fără pasul ăsta, `seminteaza` doar adaugă, iar un
+    subiect șters rămâne și e propus mai departe unui scop nou — exact cazul „Portalul de
+    furnizori", scos din scopul FSV și rămas în repertoriu cu varianta lui.
+
+    Întoarce (fișiere șterse, variante scoase din fișierele păstrate).
+    """
+    d = dosar(cale)
+    if not d.is_dir():
+        return [], []
+    chei_produse = {cheie for cheie, _ in produse}
+    sterse, variante_scoase = [], []
+    for f in sorted(d.glob("*.json")):
+        el = Element.din_json(json.loads(f.read_text(encoding="utf-8")))
+        if el.cheie not in chei_produse:
+            f.unlink()
+            sterse.append(el.cheie)
+            continue
+        ramase = [v for v in el.variante if (el.cheie, v.client) in produse]
+        if len(ramase) == len(el.variante):
+            continue
+        variante_scoase += [f"{el.cheie} / {v.client}"
+                            for v in el.variante if (el.cheie, v.client) not in produse]
+        if not ramase:
+            f.unlink()
+            sterse.append(el.cheie)
+            continue
+        el.variante = ramase
+        scrie(el, d)
+    return sterse, variante_scoase
+
+
 # --------------------------------------------------------------------------- căutare
 
 def cauta(termeni, elemente: list[Element] | None = None, prag: int = 2) -> list[tuple[int, Element]]:

@@ -1,0 +1,30 @@
+{
+ "cheie": "contractele-de-furnizor-si-catalogul-furnizorului",
+ "denumire": "Contractele de furnizor și catalogul furnizorului",
+ "capitol": "achizitii",
+ "incadrare": "Inclus",
+ "termeni": [
+  "catalogul",
+  "contractele",
+  "furnizor",
+  "furnizorului"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Contractele de furnizor și catalogul furnizorului",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Relația cu furnizorii se administrează prin contracte pe termen lung, cu anexe de articole și prețuri negociate, din care rezultă listele de prețuri folosite la comandă.",
+   "puncte": [
+    "Prețul se completează automat pe comanda către furnizor din lista în vigoare, iar abaterea introdusă de operator se poate verifica față de prețul contractat.",
+    "Catalogul de articole al furnizorului leagă articolul intern — cu denumirea folosită pe lucrări și pe devize — de codul și denumirea fiecărui furnizor, astfel încât comanda pleacă în codificarea pe care furnizorul o recunoaște. Un articol intern poate avea asociate cataloagele mai multor furnizori.",
+    "Pentru furnizorii fără prețuri contractate, evoluția prețului de achiziție se urmărește prin rapoartele modulului."
+   ],
+   "fluxuri": [],
+   "nota": ""
+  }
+ ]
+}

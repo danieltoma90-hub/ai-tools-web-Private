@@ -5,21 +5,30 @@
  "incadrare": "Inclus",
  "termeni": [
   "activitatea",
+  "activitatile",
   "ag1",
   "ag2",
   "ag3",
+  "ag4",
   "agent",
   "agentilor",
   "agentului",
   "atribuita",
   "clienti",
   "comanda",
+  "comenzii",
+  "incasarea",
+  "marketing",
   "portofolii",
+  "portofoliul",
+  "preluarea",
   "rapoarte",
-  "vanzari"
+  "teren",
+  "vanzari",
+  "vizita"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
   {
    "client": "Teldo",

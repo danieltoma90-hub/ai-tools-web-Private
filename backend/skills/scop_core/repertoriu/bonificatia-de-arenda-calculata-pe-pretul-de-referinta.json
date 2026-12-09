@@ -1,0 +1,58 @@
+{
+ "cheie": "bonificatia-de-arenda-calculata-pe-pretul-de-referinta",
+ "denumire": "Bonificația de arendă, calculată pe prețul de referință",
+ "capitol": null,
+ "incadrare": "Opțiune de tip CR — de revizuit",
+ "termeni": [
+  "agricole",
+  "arb1",
+  "arb2",
+  "arenda",
+  "bonificatia",
+  "bonificatiei",
+  "calculata",
+  "calculul",
+  "camerei",
+  "comert",
+  "consiliului",
+  "contract",
+  "cultura",
+  "hotararea",
+  "judetean",
+  "judeteana",
+  "judetene",
+  "parcela",
+  "pretul",
+  "referinta",
+  "stabilit"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Bonificația de arendă, calculată pe prețul de referință",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
+   "descriere": "Peste arenda stabilită prin contract, companiile din domeniu acordă arendatorilor o bonificație calculată pe prețul de referință al produsului, stabilit prin hotărârea consiliului județean pentru perioada respectivă. Elementul de față acoperă înregistrarea acestui preț și calculul sumei datorate ca bonificație, pe contract și pe cultură.",
+   "puncte": [
+    "Prețul de referință stabilit prin hotărârea consiliului județean se înregistrează pe cultură și pe perioadă, cu valabilitate pe interval, ca bază unică de calcul; istoricul valorilor se păstrează.",
+    "Bonificația se calculează aplicând prețul de referință asupra cantității sau a suprafeței stabilite în contractul de arendă, cu rezultatul obținut pe arendator, pe contract și pe cultura la care se referă prețul.",
+    "Suma rezultată devine obligație de plată pe arendator, urmărită împreună cu arenda de bază (ARD3), și intră în cheltuiala alocată culturii (ARD6)."
+   ],
+   "fluxuri": [
+    {
+     "cod": "ARB1",
+     "flux": "Prețul de referință stabilit prin hotărârea consiliului județean",
+     "presupune": "Înregistrarea prețului stabilit prin hotărârea consiliului județean pentru cultura și perioada respectivă, cu valabilitate pe interval și cu păstrarea istoricului, ca bază de calcul a bonificației."
+    },
+    {
+     "cod": "ARB2",
+     "flux": "Calculul bonificației pe contract și pe cultură",
+     "presupune": "Aplicarea prețului de referință asupra cantității sau suprafeței din contract, obținerea sumei datorate pe arendator, pe contract și pe cultură, și înregistrarea ei ca obligație de plată."
+    }
+   ],
+   "nota": "Înregistrarea obligației de plată și stingerea ei se sprijină pe mecanismele descrise la contractele de arendă (ARD3, ARD4)."
+  }
+ ]
+}

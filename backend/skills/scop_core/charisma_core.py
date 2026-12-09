@@ -156,7 +156,7 @@ SECTIUNI: list[Sectiune] = [
             Grup(
                 titlu="Codurile de bare",
                 puncte=[
-                    "Generarea automată a codului de bare la crearea articolului, cu verificarea unicității.",
+                    "Codul de bare se introduce manual pe articol, cu verificarea unicității; nu se generează de sistem.",
                     "Tipărirea etichetelor (cu denumire și caracteristici) și scanarea la recepție.",
                     "Asocierea codurilor de bare de furnizor la articolul intern.",
                 ],
@@ -210,7 +210,7 @@ SECTIUNI: list[Sectiune] = [
             "Grad înalt de configurabilitate: planuri de conturi pe fiecare sistem contabil, centre de cost, clasificări de conturi, cote de TVA.",
             "Definirea exercițiilor financiare și a perioadelor contabile, cu închiderea perioadelor la nivel de perioadă și sistem contabil.",
             "Funcționare multi-valută, cu tratamentul specific fiecărui cont (monetar / nemonetar).",
-            "Contarea automată a documentelor operaționale, disponibilă instantaneu în rapoartele contabile și în rulajele conturilor; note contabile manuale pentru situații speciale.",
+            "Contarea automată a documentelor operaționale prin ecranul de Generare Note contabile, disponibilă instantaneu în rapoartele contabile și în rulajele conturilor; note contabile manuale pentru situații speciale.",
             "Atașarea mai multor dimensiuni de analiză (departamente, proiecte, contracte) pe fiecare notă contabilă, cu rapoarte filtrate pe aceste dimensiuni.",
             "Rapoarte legale și uzuale: Registru jurnal, Carte mare, Cartea mare-șah, Fișe de cont (multi-perioadă, multi-valută), Jurnal de vânzări / cumpărări, declarațiile D300, D390, D394, D406 (SAF-T) și Intrastat, Balanța configurabilă.",
         ],
@@ -281,10 +281,10 @@ SECTIUNI: list[Sectiune] = [
         detaliere=[
             "Gestionarea sumelor încasate / plătite prin bancă și casă în orice valută, repartizate pe parteneri, facturi sau documente echivalente.",
             "Compensări între facturi, creanțe și datorii, multi-partener și multi-valută; reglări de facturi pentru situații speciale.",
-            "Reevaluarea automată a creanțelor și datoriilor în valută, cu păstrarea cursului istoric al documentelor.",
+            "Generarea documentelor de reevaluare a creanțelor și datoriilor în valută, cu păstrarea cursului istoric al documentelor.",
             "Toate tipurile de documente bancare (OP, chitanță, bon fiscal, CEC, bilet la ordin, card), fiecare cu tratamentul propriu.",
             "Gestiunea avansurilor plătite / încasate, cu închidere automată a avansurilor cu facturile ulterioare.",
-            "Managementul deconturilor cu angajații sau cu terți.",
+            "Managementul deconturilor cu angajații.",
             "Generarea automată a plăților scadente în formatul solicitat de bănci; preluarea automată a cursului valutar BNR.",
             "Rapoarte legale și uzuale: registre de bancă și de casă, facturi neînchise, balanțe de parteneri pe vechime, legături factură–plată, avansuri neînchise.",
         ],
@@ -411,10 +411,9 @@ SECTIUNI: list[Sectiune] = [
         beneficii=[
             Beneficiu(
                 "Creșterea productivității angajaților",
-                "Datorită flexibilității și configurabilității excepționale a modulului, sistemul "
-                "generează automat necesarul de aprovizionare pe baza unor algoritmi specifici "
-                "companiei, asigură trasabilitatea documentelor și alocă automat cheltuielile pe "
-                "centre de cost, optimizând activitățile procesului de achiziție și degrevând "
+                "Datorită flexibilității și configurabilității excepționale a modulului, asigură "
+                "trasabilitatea documentelor și permite alocarea cheltuielilor pe dimensiuni de "
+                "analiză, optimizând activitățile procesului de achiziție și degrevând "
                 "angajații de activitățile redundante, consumatoare de timp.",
             ),
             Beneficiu(
@@ -432,7 +431,7 @@ SECTIUNI: list[Sectiune] = [
         detaliere=[
             "Liste de furnizori agreați pe produse / tipuri de produse, cu constrângeri de utilizare în comenzile de achiziție.",
             "Date detaliate despre articole, taxe și liste de prețuri, multi-valută și multi-discount; urmărire după cataloage interne și ale furnizorilor.",
-            "Fluxul complet de documente al unei achiziții (necesar de aprovizionare, comandă, factură, proformă), cu toate legăturile dintre ele și cu proces de aprobare.",
+            "Fluxul complet de documente al unei achiziții (necesar de aprovizionare, comandă, factură, proformă), cu toate legăturile dintre ele.",
             "Recepția și/sau inspecția bunurilor, cu trasabilitate; generarea automată a procesului-verbal de constatare a diferențelor; recepție pe loturi sau serii, inclusiv articole echivalente.",
             "Recepție în zonă tampon, în depozit sau spre vânzare; recepția articolelor fără comandă, cu alocare ulterioară.",
             "Încărcarea cheltuielilor pe centre de cost și trasabilitatea completă a documentelor de aprovizionare.",
@@ -656,7 +655,6 @@ SECTIUNI: list[Sectiune] = [
             "Generarea notelor contabile alocate pe dimensiunile de analiză.",
             "Filtrarea datelor din balanța contabilă și a rapoartelor contabile pe orice combinație de dimensiuni.",
             "Generarea balanței contabile și a fișei de cont cu detalierea pe dimensiunile de analiză configurate.",
-            "Alocarea automată a dimensiunilor de analiză conform regulilor identificate în timpul analizei.",
             "Prin detalierea informației operaționale și contabile la nivel de proiect / obiectiv, componenta asigură urmărirea profitabilității și un control sporit al resurselor companiei.",
         ],
         fluxuri=[
@@ -666,10 +664,8 @@ SECTIUNI: list[Sectiune] = [
                  "pe documentele operaționale și setarea sistemului implicit la nivel de "
                  "parametru de inițializare."),
             Flux("AM2", "Alocare pe documente și note contabile",
-                 "Alocarea procentual-valorică a documentelor operaționale pe centre de analiză "
-                 "— la nivelul fiecărui detaliu de document sau identic pe toate detaliile — "
-                 "prin opțiunea Alocă disponibilă direct pe document, completată de alocarea "
-                 "automată pe centrul de cost asociat contului contabil."),
+                 "Alocarea procentual-valorică a documentelor operaționale pe centre de analiză, "
+                 "la nivelul fiecărui detaliu de document sau identic pe toate detaliile."),
             Flux("AM3", "Rapoarte pe dimensiuni de analiză",
                  "Filtrarea și detalierea Balanței contabile și a Fișei de cont pe centrele de "
                  "cost incluse în sistemul de analiză, pentru urmărirea veniturilor și a "

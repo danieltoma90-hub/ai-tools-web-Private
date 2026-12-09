@@ -1,0 +1,32 @@
+{
+ "cheie": "evidenta-contabila-in-charisma-si-accesul-firmei-de-contabil",
+ "denumire": "Evidența contabilă în Charisma și accesul firmei de contabilitate",
+ "capitol": "contabilitate",
+ "incadrare": "Inclus",
+ "termeni": [
+  "accesul",
+  "contabila",
+  "contabilitate",
+  "erp",
+  "evidenta",
+  "firmei"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Evidența contabilă în Charisma și accesul firmei de contabilitate",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Întreaga evidență contabilă se ține în Charisma ERP, pe documentele deja operate, pe o singură bază de date. Firma externă care asigură închiderea de lună lucrează direct în sistem.",
+   "puncte": [
+    "Nota contabilă se obține după procesarea mișcărilor de stoc, iar generarea o declanșează utilizatorul: la final de zi, de o singură persoană, sau pe parcurs, de fiecare operator.",
+    "Firma externă de contabilitate primește utilizator nominal propriu, cu drepturi pe zona contabilă, și realizează închiderea de lună și declarațiile direct din Charisma, pe fișierele generate de platformă.",
+    "După închiderea operațională și contabilă a perioadei nu se mai poate opera în luna respectivă, astfel încât datele raportate în declarații nu se mai modifică în urma lor."
+   ],
+   "fluxuri": [],
+   "nota": ""
+  }
+ ]
+}

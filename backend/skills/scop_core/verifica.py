@@ -52,6 +52,7 @@ REPETITIE_ACCEPTATA = [("4.", "6."), ("6.", "4.")]
 TITLURI_ACOPERIRE = ("incluse explicit", "acoperite partial", "in afara scopului",
                      "included explicitly", "partially covered", "out of scope")
 TITLURI_SINTEZA = ("sinteza", "synthesis")
+TITLURI_CONFIRMARI = ("de confirmat", "to confirm", "to be confirmed")
 
 
 def _recapitulare_acceptata(capitole) -> bool:
@@ -60,6 +61,37 @@ def _recapitulare_acceptata(capitole) -> bool:
     acoperire = any(any(t in c for t in TITLURI_ACOPERIRE) for c in joase)
     sinteza = any(any(t in c for t in TITLURI_SINTEZA) for c in joase)
     return acoperire and sinteza
+
+
+def _confirmare_acceptata(capitole) -> bool:
+    """Un element acoperit partial se reia in punctele de confirmat: acolo spune ce asteptam.
+
+    Si aici perechea se recunoaste dupa titlu, nu dupa numar. `REPETITIE_ACCEPTATA` o scria ca
+    („4.", „6.") — numerele din scopul de CORE fara capitol de delimitare — si a incetat sa
+    potriveasca la primul document care are unul, unde confirmarile devin capitolul 7.
+    """
+    joase = [c.lower() for c in capitole]
+    acoperire = any(any(t in c for t in TITLURI_ACOPERIRE) for c in joase)
+    confirmari = any(any(t in c for t in TITLURI_CONFIRMARI) for c in joase)
+    return acoperire and confirmari
+
+
+def _eticheta_reluata_in_sinteza(capitole, text: str) -> bool:
+    """Sinteza reia eticheta unui element descris in capitolul soluției. Nu e dublura, e indexul.
+
+    Un element suplimentar atasat unui modul CORE isi scrie titlul ca paragraf bold, nu ca
+    Heading, deci ajunge in verificarea de dubluri; in sinteza, acelasi titlu e eticheta randului,
+    ca cititorul sa potriveasca incadrarea bugetara cu subcapitolul care o descrie. Diferentierea
+    lor ar face documentul mai greu de citit, nu mai bun — exact motivul pentru care acoperirea si
+    sinteza au deja o exceptie.
+
+    Exceptia e strans legata, ca sa nu acopere o dublura adevarata: se aplica numai cand una
+    dintre apariții e in sinteza si numai pentru etichete, adica texte fara punctuatie de fraza.
+    O propozitie repetata intre un modul si sinteza se raporteaza in continuare.
+    """
+    if not any(any(s in c.lower() for s in TITLURI_SINTEZA) for c in capitole):
+        return False
+    return not re.search(r"[.;:!?]", text)
 
 # Siruri in care o secventa litera+cifra arata ca un cod de flux fara sa fie: nume de produs.
 NU_SUNT_CODURI = [
@@ -152,8 +184,12 @@ def _coduri_definite(doc) -> set[str]:
         if cap[:1] and cap[0] in ("Flow", "Cod", "Code", "Point", "Nr.", "No."):
             for r in t.rows[1:]:
                 cod = r.cells[0].text.strip()
-                for parte in re.split(r"\s*[-–]\s*", cod):
-                    if re.fullmatch(r"[A-Z]{1,4}\d+", parte.strip()):
+                # Liniuta de interval vine mereu dupa o cifra („F1-F2", „CO-CF1 - CO-M3"),
+                # cea de prefix mereu dupa litere („CO-CF1”). Fara distinctia asta, un cod
+                # prefixat se rupea in doua, iar jumatatea „C1” trecea drept definita — exact
+                # ciocnirea pe care prefixul o previne in documentul unificat CORE+Productie.
+                for parte in re.split(r"(?<=\d)\s*[-–]\s*", cod):
+                    if re.fullmatch(r"(?:[A-Z]{2,4}-)?[A-Z]{1,4}\d+", parte.strip()):
                         coduri.add(parte.strip())
     return coduri
 
@@ -208,6 +244,35 @@ def verifica_trasee(doc, raport: Raport) -> None:
                                               f"{cod_a} — {' → '.join(pasi_b)[:70]}")
 
 
+TIPAR_SAPTAMANA = re.compile(r"S\d{1,2}")
+
+
+_FARA_DIACRITICE = str.maketrans("ăâîșşțţĂÂÎȘŞȚŢ", "aaissttAAISSTT")
+
+
+def _are_calendar(doc) -> bool:
+    """Adevarat daca documentul are un calendar de implementare.
+
+    Doua semne, fiindca un calendar se poate scrie in doua feluri: o coloana „Saptamanile",
+    cand etapele stau pe randuri, sau un capitol „Calendar de implementare", cand saptamanile
+    stau in celule, cate o coloana pe scop (asa e capitolul 4.3 al documentului unificat
+    FERMADOR). Textul se judeca fara diacritice: documentele se genereaza si cu ele, si
+    transliterate, iar o potrivire pe o singura forma ar merge doar la jumatate dintre ele.
+    """
+    for t in doc.tables:
+        if not t.rows:
+            continue
+        for celula in t.rows[0].cells:
+            if celula.text.strip().lower().translate(_FARA_DIACRITICE).startswith("saptaman"):
+                return True
+    for p in doc.paragraphs:
+        stil_nume = p.style.name if p.style is not None else ""
+        if stil_nume.startswith("Heading") and "calendar" in p.text.lower().translate(
+                _FARA_DIACRITICE):
+            return True
+    return False
+
+
 def verifica_coduri(doc, raport: Raport) -> None:
     """Fiecare cod de flux citat in text trebuie sa existe intr-un tabel de fluxuri.
 
@@ -219,6 +284,12 @@ def verifica_coduri(doc, raport: Raport) -> None:
     definite = _coduri_definite(doc)
     if not definite:
         return
+    # Calendarul de implementare numeste saptamanile „S1", „S5-S8". Tiparul generic de cod le
+    # prinde pe toate, asa ca un document cu calendar raporta cate o „trimitere rupta" pentru
+    # fiecare saptamana citata. Marcajele de saptamana se ignora numai cand documentul chiar are
+    # un calendar si numai pentru prefixul „S" simplu; un cod S1 definit intr-un tabel de fluxuri
+    # ramane verificat ca oricare altul, fiindca e deja in `definite`.
+    sar_saptamanile = _are_calendar(doc)
     # Zona si elementul din analiza de acoperire vin din caietul de sarcini al clientului, cu
     # numerotarea lui („R1.2", „REQ12"), care nu e cod de flux. Raspunsul solutiei e textul nostru
     # si ramane verificat: acolo un cod inexistent e o trimitere rupta.
@@ -244,9 +315,12 @@ def verifica_coduri(doc, raport: Raport) -> None:
         curatat = text
         for fals in NU_SUNT_CODURI:
             curatat = curatat.replace(fals, "")
-        for cod in re.findall(r"\b([A-Z]{1,4}\d{1,2})\b", curatat):
-            if cod not in definite:
-                citate[cod].add(cap)
+        for cod in re.findall(r"\b((?:[A-Z]{2,4}-)?[A-Z]{1,4}\d{1,2})\b", curatat):
+            if cod in definite:
+                continue
+            if sar_saptamanile and TIPAR_SAPTAMANA.fullmatch(cod):
+                continue
+            citate[cod].add(cap)
     for cod, capitole in sorted(citate.items()):
         raport.problema("coduri", f"{cod} e citat in {', '.join(sorted(capitole))[:70]} "
                                   f"dar nu e definit in niciun tabel de fluxuri")
@@ -351,13 +425,18 @@ def verifica_dubluri(blocuri, raport: Raport) -> None:
     lungi = [(cap, t) for cap, tip, t in blocuri if tip != "titlu" and len(t) > 60]
 
     grupe = collections.defaultdict(list)
+    originale = {}
     for cap, t in lungi:
-        grupe[norm(t)].append(cap)
-    for _, capitole in grupe.items():
+        cheie = norm(t)
+        grupe[cheie].append(cap)
+        originale.setdefault(cheie, t)       # `norm` scoate punctuatia; eticheta se judeca pe text
+    for cheie, capitole in grupe.items():
         if len(capitole) < 2:
             continue
         pereche = (capitole[0][:2], capitole[1][:2])
-        if pereche in REPETITIE_ACCEPTATA or _recapitulare_acceptata(capitole):
+        if (pereche in REPETITIE_ACCEPTATA or _recapitulare_acceptata(capitole)
+                or _confirmare_acceptata(capitole)
+                or _eticheta_reluata_in_sinteza(capitole, originale[cheie])):
             continue
         raport.problema("dubluri", f"aceeasi fraza in {', '.join(c[:40] for c in capitole)}")
 

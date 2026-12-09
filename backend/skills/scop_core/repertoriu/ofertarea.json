@@ -1,0 +1,82 @@
+{
+ "cheie": "ofertarea",
+ "denumire": "Ofertarea — devizul ofertă",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "analiza",
+  "aprobarea",
+  "cantitati",
+  "devizul",
+  "devizului",
+  "do1",
+  "do2",
+  "do3",
+  "do4",
+  "do5",
+  "do6",
+  "formarea",
+  "impactului",
+  "inchiderea",
+  "listei",
+  "ofertarea",
+  "preluarea",
+  "preturilor",
+  "scenarii",
+  "structura",
+  "versiuni"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Ofertarea — devizul ofertă",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Oferta se construiește în aplicație, pe lista de cantități primită de la beneficiar. Devizul ofertă cuprinde obiectivele, grupurile și articolele de deviz, cu prețuri formate din norme și din prețurile ofertelor anterioare, și rămâne documentul din care se generează contractul atunci când oferta este câștigătoare.",
+   "puncte": [
+    "Preluarea listei de cantități prin import din fișier Excel, pe o structură dată, sau introducerea ei direct în aplicație.",
+    "Structurarea devizului pe obiective, grupuri și articole de deviz.",
+    "Formarea prețului pe articol din normele republicane sau interne, din normele de consum și din prețurile înregistrate pe ofertele anterioare.",
+    "Modele de închidere de deviz, pentru cheltuielile indirecte, profit și celelalte elemente adăugate valorii articolelor.",
+    "Analiza impactului prețurilor în ofertă (Pareto), pe articolele care determină valoarea devizului.",
+    "Versiuni ale devizului ofertă, cu listă, comparare între versiuni și clonare.",
+    "Fluxul de aprobare a devizului ofertă, parcurs înainte de transmiterea ofertei."
+   ],
+   "fluxuri": [
+    {
+     "cod": "DO1",
+     "flux": "Preluarea listei de cantități",
+     "presupune": "Importul articolelor de deviz din fișier Excel, pe structura agreată, sau introducerea lor direct în aplicație, cu cantitățile cerute de beneficiar."
+    },
+    {
+     "cod": "DO2",
+     "flux": "Structura devizului ofertă",
+     "presupune": "Organizarea devizului pe obiective, grupuri și articole de deviz, cu rolurile de resursă aferente fiecărui articol."
+    },
+    {
+     "cod": "DO3",
+     "flux": "Formarea prețurilor",
+     "presupune": "Prețuirea articolelor din normele republicane și interne, din normele de consum și din prețurile înregistrate pe ofertele anterioare."
+    },
+    {
+     "cod": "DO4",
+     "flux": "Închiderea devizului și analiza impactului prețurilor",
+     "presupune": "Aplicarea modelului de închidere pentru cheltuielile indirecte și profit și rularea analizei Pareto pe articolele care determină valoarea ofertei."
+    },
+    {
+     "cod": "DO5",
+     "flux": "Versiuni și scenarii de ofertă",
+     "presupune": "Crearea de versiuni ale devizului ofertă, compararea lor și clonarea unei versiuni pentru un scenariu nou."
+    },
+    {
+     "cod": "DO6",
+     "flux": "Aprobarea devizului ofertă",
+     "presupune": "Parcurgerea fluxului de aprobare al devizului ofertă și trecerea lui în starea din care se poate genera contractul de execuție."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

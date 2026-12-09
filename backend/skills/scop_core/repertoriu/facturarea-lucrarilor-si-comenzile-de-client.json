@@ -1,0 +1,30 @@
+{
+ "cheie": "facturarea-lucrarilor-si-comenzile-de-client",
+ "denumire": "Facturarea lucrărilor și comenzile de client",
+ "capitol": "vanzari",
+ "incadrare": "Inclus",
+ "termeni": [
+  "comenzile",
+  "facturarea",
+  "lucrarilor"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Facturarea lucrărilor și comenzile de client",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Execuția lucrărilor se urmărește în soluția iBIZ, iar la fiecare etapă de facturare (milestone) factura de vânzare se întocmește, se verifică și se validează în modulul Vânzări.",
+   "puncte": [
+    "Factura întocmită pentru etapa de facturare rămâne în stare de ciornă: poate fi verificată și corectată de persoana responsabilă, iar efectul în creanțe și în contabilitate apare la validare.",
+    "După validare, factura intră în fluxul e-Factura, în termenul prevăzut de lege.",
+    "Lucrările mărunte, care nu presupun deviz ofertă, se urmăresc prin comanda de client, din care se generează factura de servicii.",
+    "Livrările de bunuri se urmăresc tot prin comanda de client, cu cantitățile livrate și cu avizul de expediție sau factura generate din ea."
+   ],
+   "fluxuri": [],
+   "nota": ""
+  }
+ ]
+}

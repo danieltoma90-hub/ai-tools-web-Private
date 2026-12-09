@@ -1,0 +1,59 @@
+{
+ "cheie": "valorificarea-productiei-catre-cumparatorii-de-cereale",
+ "denumire": "Valorificarea producției către cumpărătorii de cereale",
+ "capitol": "vanzari",
+ "incadrare": "Inclus",
+ "termeni": [
+  "cereale",
+  "comanda",
+  "contract",
+  "creanta",
+  "cumparatorii",
+  "depozitare",
+  "facturarea",
+  "gestiunea",
+  "livrarea",
+  "productiei",
+  "valorificarea",
+  "vanzare",
+  "vp1",
+  "vp2",
+  "vp3"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Valorificarea producției către cumpărătorii de cereale",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
+   "descriere": "Producția se valorifică pe piața internă, către cumpărători de cereale. Comercialul este prin urmare concentrat pe un număr restrâns de parteneri, cu relații contractuale repetitive și cu cantități mari pe document, nu pe o rețea de clienți mici.",
+   "puncte": [
+    "Partenerii se clasifică pe tipul de activitate, ceea ce permite urmărirea distinctă a vânzărilor și a creanțelor pe fiecare categorie de cumpărător.",
+    "Contractul sau comanda de vânzare poartă cantitatea, prețul și termenul de livrare, iar livrările succesive se urmăresc față de cantitatea contractată.",
+    "Prețul se aplică din lista de prețuri pe partener, cu valabilitate pe interval și cu istoricul modificărilor păstrat; vânzarea se poate face și la preț negociat pe document.",
+    "Livrarea descarcă stocul pe lotul depozitat, astfel încât cantitatea livrată rămâne trasabilă până la cultura din care provine.",
+    "Creanțele se urmăresc pe partener, pe vechimi și pe scadențe."
+   ],
+   "fluxuri": [
+    {
+     "cod": "VP1",
+     "flux": "Contract sau comandă de vânzare",
+     "presupune": "Înregistrarea cantității, prețului și termenului, cu urmărirea livrărilor succesive față de cantitatea contractată."
+    },
+    {
+     "cod": "VP2",
+     "flux": "Livrarea din gestiunea de depozitare",
+     "presupune": "Aviz sau factură, cu descărcarea stocului pe lotul livrat și cu trasabilitatea până la cultura de proveniență."
+    },
+    {
+     "cod": "VP3",
+     "flux": "Facturarea și creanța",
+     "presupune": "Factura de vânzare cu prețul aplicat din lista configurată, cu creanța urmărită pe partener și pe scadență."
+    }
+   ],
+   "nota": "Categoriile de cumpărători cu care lucrează compania — traderi, unități de morărit, procesatori — și structura contractuală aferentă fiecăreia: [ de confirmat cu beneficiarul ]."
+  }
+ ]
+}

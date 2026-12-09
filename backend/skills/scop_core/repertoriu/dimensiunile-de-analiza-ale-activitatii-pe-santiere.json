@@ -1,0 +1,30 @@
+{
+ "cheie": "dimensiunile-de-analiza-ale-activitatii-pe-santiere",
+ "denumire": "Dimensiunile de analiză ale activității pe șantiere",
+ "capitol": "analiza",
+ "incadrare": "Inclus",
+ "termeni": [
+  "activitatii",
+  "analiza",
+  "dimensiunile",
+  "santiere"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Dimensiunile de analiză ale activității pe șantiere",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Noțiunea de centru de cost se extinde la până la zece dimensiuni de analiză, pe care se citesc costurile și veniturile activității.",
+   "puncte": [
+    "Dimensiunile propuse pentru activitatea companiei: șantierul, lucrarea, contractul, linia de business și echipamentul sau mijlocul fix.",
+    "Alocarea se face pe document, manual sau preluată de pe documentul sursă, iar utilizatorul o poate corecta; o valoare se poate împărți pe mai multe combinații de dimensiuni.",
+    "Factura întocmită pentru o etapă de facturare se alocă pe șantierul, lucrarea și contractul ei, cunoscute în momentul întocmirii."
+   ],
+   "fluxuri": [],
+   "nota": "Dimensionare. Setul final de dimensiuni și regulile de alocare se stabilesc în implementare, în limita celor zece disponibile; în proiectele TotalSoft, patru până la șase dimensiuni acoperă și activitățile complexe."
+  }
+ ]
+}

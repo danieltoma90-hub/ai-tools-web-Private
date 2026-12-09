@@ -1,0 +1,93 @@
+{
+ "cheie": "planificarea-executiei",
+ "denumire": "Planificarea execuției — devizul intern",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "aprovizionare",
+  "compuse",
+  "consumurilor",
+  "corespondenta",
+  "detalierea",
+  "devizele",
+  "devizul",
+  "devizului",
+  "di1",
+  "di2",
+  "di3",
+  "di4",
+  "di5",
+  "di6",
+  "di7",
+  "echipe",
+  "executiei",
+  "generarea",
+  "intern",
+  "interne",
+  "lucru",
+  "necesarul",
+  "norme",
+  "planificarea",
+  "resurse",
+  "situatia",
+  "versiuni"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Planificarea execuției — devizul intern",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Devizul intern este imaginea planificată a execuției: aceleași lucrări, structurate pe modul în care compania le execută, cu resursele, cantitățile și costurile proprii. Structura lui poate fi diferită de cea a devizului ofertă, iar corespondența dintre cele două se păstrează pentru trasabilitatea informației.",
+   "puncte": [
+    "Generarea devizului intern la schimbarea stării devizului ofertă, cu legătura către contractul de execuție.",
+    "Corespondența articolelor dintre devizul ofertă și devizul intern.",
+    "Detalierea devizului pe grupuri, obiective și articole, aduse din alt deviz intern, din fișier Excel, din norme republicane, din norme interne sau din norme de consum.",
+    "Comasarea articolelor în norme compuse, cu un rol de resursă alocat fiecăreia, pentru lucrările executate cu echipe proprii sau date în subantrepriză.",
+    "Versiuni ale devizului intern, cu listă, comparare între versiuni și clonare.",
+    "Situația consumurilor față de cantitățile planificate, pe fiecare articol de deviz.",
+    "Necesarul de aprovizionare calculat din devizele interne, agregat pe mai multe lucrări."
+   ],
+   "fluxuri": [
+    {
+     "cod": "DI1",
+     "flux": "Generarea devizului intern",
+     "presupune": "Crearea devizului intern la schimbarea stării devizului ofertă și legarea lui de contractul de execuție, ca buget al execuției."
+    },
+    {
+     "cod": "DI2",
+     "flux": "Corespondența cu devizul ofertă",
+     "presupune": "Maparea articolelor devizului intern pe articolele devizului ofertă, pentru urmărirea cantităților contractate față de cele planificate."
+    },
+    {
+     "cod": "DI3",
+     "flux": "Detalierea pe resurse și pe norme",
+     "presupune": "Adăugarea grupurilor, obiectivelor și articolelor din alt deviz intern, din fișier Excel, din norme republicane, din norme interne de ofertare sau din norme de consum, cu rolurile de resursă aferente."
+    },
+    {
+     "cod": "DI4",
+     "flux": "Norme compuse și echipe de lucru",
+     "presupune": "Comasarea articolelor în norme compuse, fiecare cu un rol de resursă de tip manoperă, pentru lucrările executate cu echipe proprii sau date în subantrepriză."
+    },
+    {
+     "cod": "DI5",
+     "flux": "Versiuni ale devizului intern",
+     "presupune": "Crearea de versiuni, vizualizarea listei de versiuni, compararea între ele și clonarea unei versiuni."
+    },
+    {
+     "cod": "DI6",
+     "flux": "Situația consumurilor",
+     "presupune": "Compararea consumurilor înregistrate cu cantitățile planificate în devizul intern, pe fiecare articol de deviz."
+    },
+    {
+     "cod": "DI7",
+     "flux": "Necesarul de aprovizionare din devizele interne",
+     "presupune": "Calculul necesarului pornind de la cantitățile planificate în devizele interne, agregat pe mai multe lucrări, cu intrarea lui în fluxul de aprobare al aprovizionării (APR2)."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

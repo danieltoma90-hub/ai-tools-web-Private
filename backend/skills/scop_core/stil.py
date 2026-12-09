@@ -664,23 +664,59 @@ def _scrie_linia(container, text: str) -> bool:
     return False
 
 
+def _run_cu_text(container):
+    """Primul run cu text vizibil din container, sarind paragrafele de numerotare.
+
+    Acolo stu linia moștenita — in sablonul TotalSoft, celula din tabelul antetului, de langa
+    logo, nu paragraful simplu de dinaintea tabelului. Se reține runul, nu paragraful: dupa
+    golire, scrierea in el pastreaza si locul si formatarea (font, corp, aliniere, culoare).
+    """
+    for par in _paragrafe_container(container):
+        if _are_camp(par):
+            continue
+        for run in par.runs:
+            if run.text.strip():
+                return run
+    return None
+
+
 def rescrie_antet_subsol(doc, text_antet=None, text_subsol=None) -> None:
     """Inlocuieste liniile moștenite din gazda cu cele ale documentului curent.
 
     Gazda e un document de client: antetul ii numeste aria, iar subsolul ii poarta numele si
     versiunea. Lasate asa, documentul nou le tipareste pe fiecare pagina. Se goleste cu
-    `curata_antet_subsol` (care pastreaza tabelele, logourile si codurile de camp) si se scrie
-    linia noua in primul paragraf fara camp, ca numerotarea paginii sa ramana intacta.
+    `curata_antet_subsol` (care pastreaza tabelele, logourile si codurile de camp), iar linia
+    noua se scrie EXACT unde statea cea veche, in runul ei: in sablonul TotalSoft, in celula
+    din tabelul antetului, nu in paragraful de dinaintea tabelului — acolo ar aparea alaturi de
+    logo, aliniata altfel, cu celula tabelului ramasa goala.
+
+    Cand documentul ARE pe undeva o asemenea linie, un antet sau un subsol gol ramane gol:
+    coperta documentelor de scop e o secțiune cu antetul si subsolul curate, iar o linie scrisa
+    acolo s-ar tipari pe pagina pe care gazda o lasase curata. Cand nu are niciuna — gazda
+    incarcata pe web poate veni fara antet —, linia se scrie in primul paragraf fara camp,
+    altfel antetul configurat s-ar pierde in tacere. Paragrafele de numerotare nu se ating.
     """
     if text_antet is None and text_subsol is None:
         return
+    # Locurile se cauta INAINTE de golire — dupa ea nu se mai vede unde statea linia. Cheia tine
+    # si felul containerului (antet/subsol), iar dictionarul ii tine proxyul XML in viata, deci
+    # cautarea de mai jos cade pe acelasi obiect.
+    locuri = {}
+    for este_antet in (True, False):
+        for c in _containere_antet_subsol(doc, antet=este_antet, subsol=not este_antet):
+            locuri[(este_antet, c._element)] = _run_cu_text(c)
     curata_antet_subsol(doc)
-    if text_antet:
-        for container in _containere_antet_subsol(doc, antet=True, subsol=False):
-            _scrie_linia(container, text_antet)
-    if text_subsol:
-        for container in _containere_antet_subsol(doc, antet=False, subsol=True):
-            _scrie_linia(container, text_subsol)
+    for este_antet, text in ((True, text_antet), (False, text_subsol)):
+        if not text:
+            continue
+        ale_felului = {k: v for k, v in locuri.items() if k[0] is este_antet}
+        nicio_linie = not any(ale_felului.values())
+        for container in _containere_antet_subsol(doc, antet=este_antet, subsol=not este_antet):
+            run = ale_felului.get((este_antet, container._element))
+            if run is not None:
+                run.text = text
+            elif nicio_linie:
+                _scrie_linia(container, text)
 
 
 _CONTOR_FIGURI = {"n": 0}
@@ -846,6 +882,23 @@ def _adauga_camp(paragraf, instructiune: str, valoare_initiala: str = "1") -> No
 
     for el in (inceput, cod, separator, rezultat, sfarsit):
         paragraf._p.append(el)
+
+
+def cuprins(doc, titlu: str = "Cuprins", niveluri: str = "1-2") -> None:
+    """Adaugă un titlu de cuprins și câmpul TOC, gol, la poziția curentă din document.
+
+    Câmpul se naște fără rezultat memorat: până când Word îl recalculează, cititorul nu vede
+    nicio intrare. Reîmprospătarea o face `tools.shared.docx_cuprins.actualizeaza`, care cere
+    Word — de aceea nu se apelează de aici: documentul se poate construi și pe un server fără
+    Word, iar acolo cuprinsul rămâne gol până la prima deschidere în Word cu „Actualizare câmp".
+    """
+    if titlu:
+        # Titlul cuprinsului se scrie îngroșat, nu ca Heading: un titlu de nivel 1 s-ar
+        # enumera pe sine în cuprinsul de dedesubt.
+        para(doc, titlu, bold=True)
+    p = doc.add_paragraph()
+    _adauga_camp(p, f'TOC \\o "{niveluri}" \\h \\z \\u', valoare_initiala="")
+    doc.add_page_break()
 
 
 def rescrie_numerotarea(doc, sablon: str) -> int:

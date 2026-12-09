@@ -10,15 +10,21 @@
   "cfl2",
   "cfl3",
   "configurarea",
+  "conturi",
+  "disponibilului",
+  "documente",
   "documentele",
   "fluxului",
   "numerar",
   "operationale",
+  "perioade",
+  "previziunea",
   "raportarea",
+  "scenarii",
   "structurii"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
   {
    "client": "Christof Industries",

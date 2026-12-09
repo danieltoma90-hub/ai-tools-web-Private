@@ -1,0 +1,61 @@
+{
+ "cheie": "fluxuri-de-aprobare-pe-necesarul-de-aprovizionare-si-pe-coma",
+ "denumire": "Fluxuri de aprobare pe necesarul de aprovizionare și pe comanda către furnizor (PR – PO system)",
+ "capitol": "achizitii",
+ "incadrare": "Inclus",
+ "termeni": [
+  "apr1",
+  "apr2",
+  "apr3",
+  "aprobare",
+  "aprobarea",
+  "aprovizionare",
+  "comanda",
+  "comenzii",
+  "configurarea",
+  "furnizor",
+  "necesarul",
+  "necesarului",
+  "nivelurilor",
+  "pragurilor",
+  "system"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Fluxuri de aprobare pe necesarul de aprovizionare și pe comanda către furnizor (PR – PO system)",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Orice angajare de cheltuială parcurge un circuit de aprobare, începând de la cererea de material din teren. Necesarul de aprovizionare și comanda către furnizor se aprobă înainte de a produce efecte: necesarul nu generează comenzi, iar comanda nu devine document sursă pentru recepție, cât timp aprobarea nu este dată.",
+   "puncte": [
+    "Pe necesarul de aprovizionare: utilizatorul care îl întocmește îl trimite spre aprobare, iar managerul direct superior lui îl aprobă; comenzile către furnizori se generează numai din necesarul aprobat.",
+    "Pe comanda către furnizor: același flux — utilizatorul o trimite spre aprobare, după completarea prețului și a valorii, iar managerul direct superior lui o aprobă.",
+    "Aprobatorul poate aproba documentul, îl poate respinge sau îl poate trimite spre revizuire către utilizatorul care l-a întocmit; cantitatea aprobată este cea care trece mai departe în comandă.",
+    "Praguri valorice configurate pe fiecare dintre cele două documente, cu unul sau mai multe niveluri de aprobare în funcție de valoare.",
+    "Nivelurile de aprobare se definesc pe grupuri de utilizatori, nu pe persoane; relația de subordonare se administrează în Charisma ERP pentru a fi folosită în funcționalitatea de aprobare.",
+    "Istoricul aprobărilor rămâne atașat documentului — cine a aprobat, la ce nivel și când —, pentru justificare ulterioară.",
+    "Lista documentelor care așteaptă aprobarea este vizibilă fiecărui aprobator, iar notificarea lui pe e-mail se realizează prin modulul Tempo."
+   ],
+   "fluxuri": [
+    {
+     "cod": "APR1",
+     "flux": "Configurarea pragurilor și a nivelurilor de aprobare",
+     "presupune": "Definirea pragurilor valorice pe tip de document și a nivelurilor de aprobare, pe grupuri de utilizatori, împreună cu relația de subordonare folosită de funcționalitatea de aprobare."
+    },
+    {
+     "cod": "APR2",
+     "flux": "Aprobarea necesarului de aprovizionare",
+     "presupune": "Trimiterea spre aprobare a necesarului generat din cererile de aprovizionare, de către utilizatorul care l-a întocmit, și aprobarea lui de către managerul direct superior, cu posibilitatea de respingere sau de trimitere spre revizuire; comenzile către furnizori se generează numai din necesarul aprobat."
+    },
+    {
+     "cod": "APR3",
+     "flux": "Aprobarea comenzii către furnizor",
+     "presupune": "Trimiterea spre aprobare a comenzii generate din necesarul aprobat, după completarea prețului și a valorii, și aprobarea ei de către managerul direct superior; comanda devine document sursă pentru avizul sau factura de achiziție după aprobare."
+    }
+   ],
+   "nota": "Dimensionare. Configurarea fluxurilor și a pragurilor se realizează de TotalSoft în cadrul implementării, pe structura de roluri agreată. Dacă se dorește ca fluxurile să poată fi modificate ulterior de utilizatorii beneficiarului, funcționalitatea se dezvoltă și se bugetează distinct."
+  }
+ ]
+}

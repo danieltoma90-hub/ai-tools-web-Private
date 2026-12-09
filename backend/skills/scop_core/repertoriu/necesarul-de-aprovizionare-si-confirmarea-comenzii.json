@@ -1,0 +1,62 @@
+{
+ "cheie": "necesarul-de-aprovizionare-si-confirmarea-comenzii",
+ "denumire": "Necesarul de aprovizionare și confirmarea comenzii",
+ "capitol": "achizitii",
+ "incadrare": "Inclus",
+ "termeni": [
+  "ap1",
+  "ap2",
+  "ap3",
+  "ap4",
+  "aprovizionare",
+  "cererea",
+  "comanda",
+  "comenzii",
+  "confirmarea",
+  "furnizor",
+  "necesar",
+  "necesarul"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Necesarul de aprovizionare și confirmarea comenzii",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Aprovizionarea pornește de la cererea celui care are nevoie de material pe șantier. Solicitantul nu trebuie să știe de unde se cumpără: negocierea și alegerea furnizorului rămân la achiziții.",
+   "puncte": [
+    "Cererea de aprovizionare se înregistrează de solicitant, cu articolele, cantitățile și lucrarea pentru care sunt cerute.",
+    "Necesarul de aprovizionare se generează din una sau mai multe cereri, cu cantitatea confirmată pe fiecare articol; comenzile se generează după validarea lui.",
+    "Articolele de deviz ale lucrării constituie baza necesarului, iar cantitățile cerute peste cele prevăzute inițial se operează ca necesar distinct, astfel încât suplimentarea rămâne vizibilă separat.",
+    "Un necesar se poate acoperi cu mai multe comenzi, către furnizori diferiți, iar o comandă poate prelua poziții din mai multe necesare, până la acoperirea completă.",
+    "Confirmarea de comandă furnizor se interpune între comandă și avizul sau factura de achiziție: fiecare livrare anunțată de furnizor se confirmă separat, cu termenul estimat, iar o confirmare poate cumula comenzi distincte către același furnizor.",
+    "Navigarea pe document arată legăturile în amonte și în aval, de la cererea inițială până la factura de aprovizionare, iar documentele se deschid direct din ecran."
+   ],
+   "fluxuri": [
+    {
+     "cod": "AP1",
+     "flux": "Cererea de aprovizionare",
+     "presupune": "Înregistrarea cererii de către solicitant, prin Achiziții > Cerere de aprovizionare, cu articolele, cantitățile și lucrarea aferentă."
+    },
+    {
+     "cod": "AP2",
+     "flux": "Necesarul de aprovizionare",
+     "presupune": "Generarea necesarului din cererile înregistrate, cu cantitatea confirmată pentru comandă pe fiecare articol, și validarea lui."
+    },
+    {
+     "cod": "AP3",
+     "flux": "Comanda către furnizor din necesar",
+     "presupune": "Generarea comenzilor din necesarul validat, cu preț și valoare, una sau mai multe comenzi pe același necesar."
+    },
+    {
+     "cod": "AP4",
+     "flux": "Confirmarea de comandă furnizor",
+     "presupune": "Înregistrarea confirmării pe livrările anunțate de furnizor, cu termenul estimat; avizul sau factura de achiziție se generează din ea."
+    }
+   ],
+   "nota": ""
+  }
+ ]
+}

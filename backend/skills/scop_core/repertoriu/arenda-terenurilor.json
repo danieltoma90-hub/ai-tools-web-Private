@@ -1,0 +1,96 @@
+{
+ "cheie": "arenda-terenurilor",
+ "denumire": "Arenda terenurilor",
+ "capitol": null,
+ "incadrare": "Inclus",
+ "termeni": [
+  "apia",
+  "ard1",
+  "ard2",
+  "ard3",
+  "ard4",
+  "ard5",
+  "ard6",
+  "ard7",
+  "arenda",
+  "arendata",
+  "arendatorii",
+  "arendei",
+  "contractele",
+  "contractului",
+  "corelarea",
+  "costul",
+  "cultivata",
+  "culturii",
+  "fizic",
+  "obligatia",
+  "parcela",
+  "plata",
+  "produse",
+  "schimburile",
+  "statusul",
+  "suprafata",
+  "tarla",
+  "teren",
+  "terenurilor"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Arenda terenurilor",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
+   "descriere": "O parte dintre suprafețele lucrate sunt luate în arendă, iar arenda este prima cheltuială a campaniei: se angajează prin contract, înainte de a se ști ce producție va ieși de pe teren. Zona de față urmărește contractele de arendă pe arendator, împreună cu schimburile de teren, obligația de plată care rezultă din ele și situația fiecărui contract — ce s-a achitat și ce a mai rămas. Tarlaua și parcela din contract rămân corelate cu blocurile fizice declarate la APIA, deci cheltuiala cu arenda ajunge pe blocul fizic și, prin sola care le adună, pe cultura semănată pe el.",
+   "puncte": [
+    "Arendatorii se definesc ca parteneri, cu datele de identificare și conturile proprii; pot fi persoane fizice sau juridice, iar urmărirea se face pe fiecare dintre ei.",
+    "Contractul de arendă se ține în sistem pe arendator, cu perioada de valabilitate, suprafața contractată și nivelul arendei — în bani sau în produse, pe hectar; modificările ulterioare se consemnează prin act adițional, fără a rescrie contractul inițial.",
+    "Suprafața arendată se ține pe contract cu tarlaua și parcela pe care o acoperă, corelate cu blocurile fizice declarate la APIA; de aici rezultă atât suprafața arendată pe fiecare cultură, cât și diferența față de cea cultivată.",
+    "Schimburile de teren se înregistrează prin corelarea tarlalei și parcelei date cu cele primite în schimb, astfel încât arenda urmează terenul lucrat efectiv, fără să se piardă legătura cu contractul din care provine.",
+    "Obligația de plată a arendei se înregistrează pe arendator, cu scadențele din contract; datoria se urmărește pe partener, pe vechimi și pe scadențe, iar plățile o sting automat, document cu document.",
+    "Când arenda se achită în produse, livrarea către arendator se operează ca ieșire de stoc pe cantitatea convenită, iar obligația se stinge prin compensare între creanța din livrare și datoria din contract.",
+    "Statusul contractului se citește în orice moment: ce s-a facturat și achitat, ce a mai rămas de achitat până la termen și în ce stare se află contractul — în derulare, achitat integral, expirat, în reînnoire sau încetat.",
+    "Cheltuiala cu arenda se alocă pe blocurile fizice din contract și, prin sola care le adună, pe cultura semănată pe ele, intrând în costul culturii ca pas distinct de repartizare."
+   ],
+   "fluxuri": [
+    {
+     "cod": "ARD1",
+     "flux": "Arendatorii și contractele de arendă",
+     "presupune": "Definirea arendatorilor ca parteneri și înregistrarea contractului de arendă prin contractul de cumpărare, cu părțile, perioada, suprafața contractată, nivelul arendei și termenele de plată."
+    },
+    {
+     "cod": "ARD2",
+     "flux": "Suprafața arendată, pe tarla și parcelă",
+     "presupune": "Înregistrarea suprafeței contractate pe contractul de arendă, cu tarlaua și parcela pe care o acoperă și cu totalul pe arendator; tarlaua și parcela sunt corelate cu blocurile fizice din care se compune sola culturii (AGR2, AGR3), astfel încât suprafața arendată se citește pe cultură și se compară cu cea cultivată."
+    },
+    {
+     "cod": "ARD3",
+     "flux": "Obligația de plată a arendei",
+     "presupune": "Înregistrarea arendei datorate pe fiecare arendator, cu scadențele din contract, prin documentul de cheltuială din Achiziții (A4), și urmărirea datoriei pe vechimi și pe scadențe, cu stingerea din plăți (F1)."
+    },
+    {
+     "cod": "ARD4",
+     "flux": "Plata arendei în produse",
+     "presupune": "Livrarea către arendator a cantității convenite, cu descărcarea stocului (V1, V2), și stingerea obligației prin compensare între creanța din livrare și datoria din contractul de arendă (F6)."
+    },
+    {
+     "cod": "ARD5",
+     "flux": "Statusul contractului de arendă",
+     "presupune": "Situația pe contract și pe arendator: suprafața și valoarea contractate, ce s-a facturat, ce s-a achitat, ce a mai rămas de achitat până la termen și în care stare se află contractul."
+    },
+    {
+     "cod": "ARD6",
+     "flux": "Arenda în costul culturii",
+     "presupune": "Alocarea cheltuielii cu arenda pe blocurile fizice din contract și, prin sola care le adună, pe cultura semănată pe ele, cu preluarea în postcalcul ca pas distinct de repartizare (PC4)."
+    },
+    {
+     "cod": "ARD7",
+     "flux": "Schimburile de teren",
+     "presupune": "Înregistrarea schimbului de teren prin corelarea tarlalei și parcelei date cu tarlaua și parcela primite în schimb, cu perioada în care schimbul este valabil, astfel încât arenda urmează terenul lucrat efectiv și se raportează pe blocurile fizice ale culturii semănate pe el (AGR3)."
+    }
+   ],
+   "nota": "Precizare privind forma de urmărire. Contractul de arendă se ține pe contractul de cumpărare existent în platformă, iar datele specifice arendei — nivelul pe hectar, suprafața contractată, tarlaua și parcela, modul de plată — se configurează ca proprietăți pe contract, iar corelația cu blocurile fizice se păstrează pe sola culturii (AGR3). Forma în care se consemnează schimburile de teren și forma situației de la ARD5 se stabilesc în analiză, pe lista contractelor în vigoare și pe lista blocurilor fizice declarate la APIA.\nPrecizare privind impozitul și reținerile la sursă aferente arendei: tratamentul lor fiscal și modul de înregistrare a plăților către persoane fizice se confirmă în etapa de analiză."
+  }
+ ]
+}

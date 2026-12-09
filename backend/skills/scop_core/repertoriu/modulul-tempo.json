@@ -1,21 +1,53 @@
 {
  "cheie": "modulul-tempo",
- "denumire": "Modulul Tempo — alerte și praguri de aprobare",
+ "denumire": "Modulul Tempo — alerte și notificarea aprobatorilor",
  "capitol": null,
  "incadrare": "Inclus ca livrabil și buget separat",
  "termeni": [
   "alerte",
   "alertelor",
   "aprobare",
+  "aprobatorilor",
   "configurarea",
+  "destinatarilor",
+  "evenimentelor",
+  "notificarea",
+  "notificari",
+  "periodice",
   "praguri",
+  "rapoarte",
   "tempo",
   "tp1",
   "tp2"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Modulul Tempo — alerte și notificarea aprobatorilor",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Charisma Tempo transmite automat informații către grupuri de utilizatori, la producerea unor evenimente configurate. În prezenta implementare el asigură notificarea pe e-mail a aprobatorilor, pe fluxurile de aprobare din aprovizionare.",
+   "puncte": [
+    "Configurarea evenimentelor care declanșează o notificare și a grupurilor de destinatari.",
+    "Notificare pe e-mail către aprobatorii nivelului curent, la intrarea unui document în aprobare, cu datele documentului preluate dinamic din sistem.",
+    "Listele transmise periodic pe e-mail persoanelor responsabile: documentele care așteaptă aprobarea și documentele aprobate, respinse sau trimise spre revizuire."
+   ],
+   "fluxuri": [
+    {
+     "cod": "TP1",
+     "flux": "Configurarea evenimentelor și a destinatarilor",
+     "presupune": "Definirea evenimentelor care declanșează notificarea, a conținutului mesajului și a grupurilor de destinatari."
+    },
+    {
+     "cod": "TP2",
+     "flux": "Notificarea aprobatorilor pe e-mail",
+     "presupune": "Transmiterea mesajului către aprobatorii nivelului curent, la intrarea documentului în aprobare, și a listelor periodice cu documentele în așteptare și cu cele aprobate, respinse sau trimise spre revizuire."
+    }
+   ],
+   "nota": "Precizare privind livrarea. Tempo este un modul distinct al platformei Charisma, ofertat și bugetat separat de pachetul CORE; el este cel care transmite notificările cerute de fluxurile de aprobare descrise mai sus.\nPremisă. Transmiterea pe e-mail presupune un server de e-mail și o adresă de expediere puse la dispoziție de beneficiar."
+  },
   {
    "client": "Christof Industries",
    "denumire": "Modulul Tempo — alerte și praguri de aprobare",

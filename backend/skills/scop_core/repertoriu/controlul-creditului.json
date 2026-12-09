@@ -1,17 +1,23 @@
 {
  "cheie": "controlul-creditului",
  "denumire": "Controlul creditului",
- "capitol": null,
+ "capitol": "vanzari",
  "incadrare": "Inclus",
  "termeni": [
+  "aprobarea",
+  "avertizarea",
+  "blocarea",
   "cc1",
   "cc2",
   "cc3",
+  "comanda",
   "comenzii",
   "controlul",
   "credit",
   "creditului",
+  "depasirii",
   "expunere",
+  "factura",
   "limita",
   "partener",
   "preluarea",
@@ -19,8 +25,38 @@
   "verificarea"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
+  {
+   "client": "Zenyth Pharmaceuticals",
+   "denumire": "Controlul creditului",
+   "vertical": "industrie-alimentara",
+   "sursa": "continut_zenyth.SUPLIMENTARE",
+   "descriere": "Expunerea față de fiecare client se ține sub control prin limite de credit, verificate automat la comandă și la facturare.",
+   "puncte": [
+    "Limita de credit se stabilește pe client, în valoare și, acolo unde se dorește, în zile de întârziere acceptate.",
+    "La depășire, sistemul avertizează sau blochează înregistrarea comenzii și emiterea facturii, după regula configurată.",
+    "Depășirea se poate aproba punctual, de către persoanele desemnate, cu urma aprobării păstrată pe document."
+   ],
+   "fluxuri": [
+    {
+     "cod": "CC1",
+     "flux": "Limita de credit pe client",
+     "presupune": "Definirea limitei în valoare și, opțional, în zile de întârziere, pe client sau pe grupă de clienți."
+    },
+    {
+     "cod": "CC2",
+     "flux": "Avertizarea sau blocarea la comandă și la factură",
+     "presupune": "Verificarea automată a expunerii la înregistrarea comenzii și la emiterea facturii, cu avertizare sau blocare, după configurare."
+    },
+    {
+     "cod": "CC3",
+     "flux": "Aprobarea depășirii",
+     "presupune": "Aprobarea punctuală a depășirii de către persoanele desemnate, cu aprobarea păstrată pe document."
+    }
+   ],
+   "nota": "Inclus. Verificarea se face la comandă și la facturare, în Charisma. Modul în care starea limitei ajunge pe terminalul agentului se stabilește în analiză, pe fluxul detaliat în scopul de Retail."
+  },
   {
    "client": "Teldo",
    "denumire": "Controlul creditului",

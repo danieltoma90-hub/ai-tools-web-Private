@@ -5,16 +5,22 @@
  "incadrare": "Inclus ca livrabil și buget distinct",
  "termeni": [
   "agr4",
+  "agr6",
   "agr7",
+  "agregatelor",
   "agricol",
   "alocarilor",
+  "amortizarea",
   "articolele",
   "calculatie",
   "calculul",
   "cascada",
+  "cheilor",
+  "cheltuiala",
   "cheltuielilor",
   "complet",
   "componenta",
+  "configurarea",
   "contabila",
   "contabilitate",
   "costul",
@@ -22,6 +28,7 @@
   "costurile",
   "cultura",
   "culturii",
+  "directa",
   "directe",
   "efectiv",
   "exercitiului",
@@ -29,6 +36,8 @@
   "granita",
   "indirecte",
   "input",
+  "lucrare",
+  "lucrari",
   "obtinute",
   "pc1",
   "pc2",
@@ -38,6 +47,7 @@
   "pc6",
   "pc7",
   "pc8",
+  "pc9",
   "peste",
   "postcalcul",
   "preluarea",
@@ -46,14 +56,86 @@
   "productiei",
   "ra2",
   "raport",
+  "repartizare",
   "repartizarea",
+  "rezultatul",
+  "sectii",
   "structura",
   "succesivi",
-  "unitar"
+  "unitar",
+  "utilajelor"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Postcalcul — costul culturii și al producției obținute",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
+   "descriere": "Postcalculul determină costul real al culturii, din două straturi. Primul strat sunt costurile directe de input — semințe, îngrășăminte, erbicide și celelalte produse, motorină, piese de schimb — care se acumulează pe cultură chiar în momentul consumului, din bonurile de consum generate la raportarea lucrărilor (AGR4, AGR6); raportul de costuri cultură (RA2) le prezintă cantitativ și valoric. Al doilea strat sunt cheltuielile indirecte, pe care postcalculul le repartizează pe culturi după chei, în pași succesivi — printre ele și arenda terenurilor lucrate. Costul culturii este suma celor două, iar postcalculul adaugă peste ele costul unitar al producției recoltate, pe care raportul de costuri directe nu îl conține.\nObiectul de cost este cultura, prin sola unică ce îi corespunde, în contextul anului agricol. Acest lucru este esențial aici: anul agricol nu coincide cu exercițiul financiar — o cultură înființată toamna se recoltează în vara anului următor, deci acumulează cheltuieli în două exerciții succesive, dar costul ei se formează pe un singur an agricol. Calculul se rulează prin urmare pe anul agricol, iar rezultatul se raportează la hectar și la unitatea de producție recoltată.",
+   "puncte": [
+    "Definirea articolelor de calculație pe care se urmărește costul și a structurii costului, pe natura cheltuielilor.",
+    "Costurile directe de input — semințe, îngrășăminte, erbicide și celelalte produse de protecție, motorină, piese de schimb — intră în costul culturii direct de pe bonurile de consum generate la raportarea lucrărilor, pe cultură. Ele nu consumă un pas de repartizare, pentru că sunt deja atașate obiectului de cost.",
+    "Preluarea cheltuielilor indirecte înregistrate în contabilitate, inclusiv amortizarea mijloacelor fixe și cheltuiala cu arenda, și repartizarea lor, după natura acestora, pe articolele de calculație definite.",
+    "Repartizarea cheltuielilor indirecte în pași succesivi, după chei de repartizare distincte, stabilite împreună cu beneficiarul — suprafața cultivată, suprafața arendată sau orele de utilaj raportate. Scopul ofertat cuprinde cel mult cinci pași de repartizare a cheltuielilor indirecte și un raport de componență a costului.",
+    "Amortizarea utilajelor și a agregatelor raportate pe lucrări intră în costul culturii pe care au lucrat ca cheltuială directă, pe orele raportate; numai ce nu se poate atribui astfel rămâne de repartizat.",
+    "Costul pe cultură, cu valoarea aferentă unui hectar, rezultat din consumurile directe completate cu cheltuielile repartizate.",
+    "Costul unitar al producției obținute, raportat la cantitatea recepționată prin notele de predare.",
+    "Raport de componență a costului final, pe natura cheltuielilor, cu urmărirea contribuției fiecărui articol de calculație.",
+    "Comparația costului realizat cu tehnologia de execuție planificată pe cultură, ca bază pentru deciziile campaniei următoare.",
+    "Calculul se rulează pe anul agricol: documentele care produc cost poartă anul agricol, astfel încât cheltuielile înregistrate în două exerciții financiare succesive se adună pe aceeași cultură.",
+    "La închiderea exercițiului financiar, costul acumulat pe culturile înființate și nerecoltate rămâne producție în curs și se reportează în exercițiul următor, unde se închide la recoltare; astfel cheltuiala nu apasă un exercițiu în care cultura nu a produs încă venit."
+   ],
+   "fluxuri": [
+    {
+     "cod": "PC1",
+     "flux": "Articolele de calculație și structura costului",
+     "presupune": "Definirea articolelor de calculație urmărite și a structurii costului pe natura cheltuielilor, împreună cu asocierea lor la culturi și la resursele folosite în câmp."
+    },
+    {
+     "cod": "PC2",
+     "flux": "Costurile directe de input",
+     "presupune": "Preluarea consumurilor de semințe, îngrășăminte, produse de protecție, motorină și piese, acumulate pe cultură din bonurile de consum generate la raportarea lucrărilor; intră în cost fără pas de repartizare."
+    },
+    {
+     "cod": "PC3",
+     "flux": "Preluarea cheltuielilor indirecte din contabilitate",
+     "presupune": "Preluarea cheltuielilor înregistrate în contabilitate, inclusiv amortizarea mijloacelor fixe și cheltuiala cu arenda, și repartizarea lor pe articolele de calculație, după natura fiecăreia."
+    },
+    {
+     "cod": "PC4",
+     "flux": "Repartizarea cheltuielilor indirecte pe chei",
+     "presupune": "Rularea pașilor succesivi de repartizare, fiecare cu cheia proprie, până la alocarea integrală sau parțială a cheltuielilor indirecte pe culturi. Scopul ofertat cuprinde cel mult cinci pași de repartizare."
+    },
+    {
+     "cod": "PC5",
+     "flux": "Costul pe cultură",
+     "presupune": "Obținerea costului pe fiecare cultură, cu valoarea pe hectar, din consumurile directe acumulate și din cheltuielile repartizate."
+    },
+    {
+     "cod": "PC6",
+     "flux": "Costul unitar al producției obținute",
+     "presupune": "Raportarea costului culturii la cantitatea recepționată prin notele de predare, pentru obținerea costului pe unitatea de producție. Punerea lui în corespondență cu valoarea la care producția a intrat în stoc și tratamentul diferenței se stabilesc în analiză."
+    },
+    {
+     "cod": "PC7",
+     "flux": "Calculul pe an agricol, peste granița exercițiului",
+     "presupune": "Rularea calculului în contextul anului agricol, nu al exercițiului financiar: documentele care produc cost poartă anul agricol, astfel încât cheltuielile a două exerciții succesive se adună pe aceeași cultură. La închiderea exercițiului, costul culturilor nerecoltate rămâne producție în curs și se reportează."
+    },
+    {
+     "cod": "PC8",
+     "flux": "Raport de componență a costului",
+     "presupune": "Raportul de componență pe natura cheltuielilor și pe articol de calculație, cu separarea costurilor directe de cele repartizate și cu comparația față de tehnologia de execuție planificată pe cultură."
+    },
+    {
+     "cod": "PC9",
+     "flux": "Amortizarea utilajelor și a agregatelor, ca cheltuială directă",
+     "presupune": "Preluarea amortizării utilajelor și a agregatelor din evidența mijloacelor fixe (MF3) și atribuirea ei culturilor pe care au lucrat, pe orele raportate prin rapoartele de activitate (AGR4, AGR8); ce nu se poate atribui pe lucrări rămâne în pasul de repartizare al mecanizării."
+    }
+   ],
+   "nota": "Precizare privind scopul ofertat. Efortul cuprins în prezentul document acoperă cinci pași de repartizare a cheltuielilor indirecte și un raport de componență a costului (PC8); costurile directe de input și amortizarea atribuită pe lucrări (PC9) nu intră în pași de repartizare. Cei cinci pași din tabelul de mai sus sunt dați ca exemplu, construit pe specificul activității agricole: denumirea și structura lor se detaliază în analiza dedicată a modulului, împreună cu articolele de calculație și cheile folosite. Dacă din analiză rezultă necesitatea unui număr mai mare de pași decât cei cinci cuprinși aici, efortul suplimentar se cotează distinct.\nPrecizare privind livrarea și configurarea. Postcalculul este un modul distinct de pachetul CORE descris în celelalte capitole: intră în scopul ofertat prin prezentul document. Punerea în funcțiune se recomandă după stabilizarea fluxurilor operaționale și a evidenței contabile, astfel încât primul cost calculat să se sprijine pe date complete pe un ciclu agricol."
+  },
   {
    "client": "Agro Seed Muntenia S.R.L.",
    "denumire": "Postcalcul — costul culturii și al producției obținute",

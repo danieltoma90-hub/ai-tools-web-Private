@@ -4,33 +4,42 @@
  "capitol": null,
  "incadrare": "Inclus",
  "termeni": [
+  "achizitie",
   "anaf",
   "conformitate",
   "control",
   "declaratii",
   "declaratiile",
   "decont",
+  "decontul",
   "emitere",
+  "emiterea",
   "factura",
+  "facturii",
+  "facturilor",
   "fiscal",
   "fiscala",
   "fiscale",
   "fisierul",
+  "fisierului",
   "fs1",
   "fs2",
   "fs3",
   "fs4",
+  "generarea",
   "informative",
   "integrare",
   "intrastat",
   "partenerilor",
   "preluare",
+  "preluarea",
   "primire",
   "standard",
+  "transmiterea",
   "verificarea"
  ],
  "implicit": 0,
- "actualizat": "2026-11-06",
+ "actualizat": "2026-12-09",
  "variante": [
   {
    "client": "AGRIFIELDS S.R.L.",
@@ -69,10 +78,82 @@
    "nota": "Precizare privind acoperirea. Cele cinci declarații de mai sus — D300, D390, D394, D406 (SAF-T) și Intrastat — sunt acoperite în standard, fără dezvoltare suplimentară. Generarea altor declarații sau a rapoartelor legale în alt format decât cele existente în platformă nu este cuprinsă în scop; ele se analizează și se cotează separat."
   },
   {
+   "client": "Zenyth Pharmaceuticals",
+   "denumire": "Conformitate fiscală și integrare cu ANAF",
+   "vertical": "industrie-alimentara",
+   "sursa": "continut_zenyth.SUPLIMENTARE",
+   "descriere": "Raportările și schimbul de documente cu ANAF se fac din aceleași documente operaționale, în formatele publicate de autoritate, fără evidențe paralele.",
+   "puncte": [
+    "Facturile emise se transmit în SPV prin e-Factura, iar cele primite se preiau din SPV și se înregistrează ca facturi de achiziție.",
+    "Fișierul SAF-T se generează din evidența contabilă și de stoc, pe structura cerută de autoritate.",
+    "Decontul de TVA și declarațiile informative (D390, D300, D394) se obțin din rulajele conturilor și din jurnalele de TVA.",
+    "e-Transport se completează pentru transporturile care intră în obligația de raportare, din documentele de livrare."
+   ],
+   "fluxuri": [
+    {
+     "cod": "FS1",
+     "flux": "Emiterea și transmiterea facturii prin e-Factura",
+     "presupune": "Generarea fișierului XML din factura emisă și transmiterea lui în SPV, cu starea întoarsă pe document."
+    },
+    {
+     "cod": "FS2",
+     "flux": "Preluarea facturilor de achiziție din SPV",
+     "presupune": "Descărcarea facturilor primite și înregistrarea lor ca documente de achiziție, cu identificarea partenerului și a articolelor."
+    },
+    {
+     "cod": "FS3",
+     "flux": "Generarea fișierului SAF-T",
+     "presupune": "Compunerea declarației din evidența contabilă, din nomenclatoare și din mișcările de stoc ale perioadei."
+    },
+    {
+     "cod": "FS4",
+     "flux": "Decontul de TVA și declarațiile informative",
+     "presupune": "Obținerea decontului și a declarațiilor informative din jurnalele de TVA și din rulajele conturilor, pe perioada aleasă."
+    }
+   ],
+   "nota": "Precizare privind proveniența. Elementul nu rezultă din minutele celor două întâlniri, în care raportările fiscale nu au fost discutate: a fost adăugat din obligațiile legale aplicabile și se confirmă la validarea scopului."
+  },
+  {
    "client": "Agro Seed Muntenia S.R.L.",
    "denumire": "Conformitate fiscală și integrare cu ANAF",
    "vertical": "agricultura",
    "sursa": "continut_agroseed.SUPLIMENTARE",
+   "descriere": "Zona acoperă obligațiile declarative și schimbul electronic de documente cu ANAF. Este parte a scopului standard, întrucât documentele operate în modulele descrise mai sus constituie baza raportării.",
+   "puncte": [
+    "Generarea facturilor emise în formatul XML cerut și preluarea automată a facturilor primite din e-Factura, cu înregistrarea lor ca documente de achiziție.",
+    "Generarea decontului de TVA și a declarațiilor informative, în formatele existente în platformă.",
+    "Fișierul standard de audit, pe baza datelor contabile și operaționale din platformă, cu validările aferente înainte de transmitere.",
+    "Verificarea încadrării fiscale a partenerilor la creare și periodic, cu efect asupra tratamentului TVA aplicat pe documente."
+   ],
+   "fluxuri": [
+    {
+     "cod": "FS1",
+     "flux": "e-Factura, emitere și preluare",
+     "presupune": "Generarea facturilor emise în formatul cerut și preluarea automată a celor primite, cu înregistrarea ca document de achiziție."
+    },
+    {
+     "cod": "FS2",
+     "flux": "Declarații fiscale",
+     "presupune": "Decontul de TVA și declarațiile informative, în formatele existente în platformă."
+    },
+    {
+     "cod": "FS3",
+     "flux": "SAF-T",
+     "presupune": "Generarea fișierului standard de audit, cu validările aferente înainte de transmitere."
+    },
+    {
+     "cod": "FS4",
+     "flux": "Verificarea partenerilor",
+     "presupune": "Verificarea încadrării fiscale la creare și periodic, cu efect asupra tratamentului TVA."
+    }
+   ],
+   "nota": "Generarea declarațiilor și a rapoartelor legale în alt format decât cele existente în platformă nu este cuprinsă în scop."
+  },
+  {
+   "client": "AGRO EDMA S.R.L.",
+   "denumire": "Conformitate fiscală și integrare cu ANAF",
+   "vertical": "agricultura",
+   "sursa": "continut_agroedma.SUPLIMENTARE",
    "descriere": "Zona acoperă obligațiile declarative și schimbul electronic de documente cu ANAF. Este parte a scopului standard, întrucât documentele operate în modulele descrise mai sus constituie baza raportării.",
    "puncte": [
     "Generarea facturilor emise în formatul XML cerut și preluarea automată a facturilor primite din e-Factura, cu înregistrarea lor ca documente de achiziție.",

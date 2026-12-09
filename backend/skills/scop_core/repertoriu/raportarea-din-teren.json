@@ -1,0 +1,77 @@
+{
+ "cheie": "raportarea-din-teren",
+ "denumire": "Raportarea din teren — aplicația mobilă myCharisma PM",
+ "capitol": null,
+ "incadrare": "Inclus ca livrabil și buget separat",
+ "termeni": [
+  "alimentarea",
+  "aplicatia",
+  "cantitatilor",
+  "devizului",
+  "dispozitiv",
+  "echipele",
+  "executate",
+  "intern",
+  "interne",
+  "lucrari",
+  "lucrarile",
+  "mobila",
+  "mycharisma",
+  "nominale",
+  "pregatirea",
+  "raportarea",
+  "repartizate",
+  "rt1",
+  "rt2",
+  "rt3",
+  "rt4",
+  "rt5",
+  "situatiei",
+  "teren"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "FSV",
+   "denumire": "Raportarea din teren — aplicația mobilă myCharisma PM",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_fsv.SUPLIMENTARE",
+   "descriere": "Progresul se raportează de pe dispozitivul mobil, din locul în care se execută lucrarea: șeful de echipă confirmă cantitățile realizate pe normele repartizate echipei lui, iar situația de lucrări internă se alimentează din ele, fără reintroducere în birou.",
+   "puncte": [
+    "Aplicație pe dispozitiv mobil, folosită de personalul din teren al celor două societăți, cu utilizatori nominali și drepturi pe lucrările repartizate.",
+    "Lucrările repartizate echipei, aduse pe dispozitiv din devizul intern al lucrării.",
+    "Raportarea cantităților executate pe fiecare normă repartizată, total sau parțial, la intervalele stabilite.",
+    "Alimentarea situației de lucrări interne din cantitățile raportate, pe aceleași articole de deviz pe care se face mai departe distribuția cheltuielilor."
+   ],
+   "fluxuri": [
+    {
+     "cod": "RT1",
+     "flux": "Pregătirea devizului intern pentru raportarea din teren",
+     "presupune": "Comasarea articolelor de deviz în norme compuse, fiecare cu un singur rol de resursă de tip manoperă — echipa generică —, pe care se face repartizarea lucrării (DI4)."
+    },
+    {
+     "cod": "RT2",
+     "flux": "Echipele nominale",
+     "presupune": "Definirea echipelor nominale corespunzătoare rolurilor de resursă generice și repartizarea lor pe lucrările de executat."
+    },
+    {
+     "cod": "RT3",
+     "flux": "Lucrările repartizate, pe dispozitiv",
+     "presupune": "Preluarea pe dispozitivul mobil a normelor compuse repartizate echipei, cu cantitățile de executat."
+    },
+    {
+     "cod": "RT4",
+     "flux": "Raportarea cantităților executate",
+     "presupune": "Confirmarea în teren, la intervalele stabilite, a cantităților realizate pe fiecare normă compusă, total sau parțial."
+    },
+    {
+     "cod": "RT5",
+     "flux": "Alimentarea situației de lucrări interne",
+     "presupune": "Trecerea cantităților raportate în situația de lucrări internă, pe articolele devizului intern, de unde urmează distribuția cheltuielilor (SL1, UC2)."
+    }
+   ],
+   "nota": "Modul de lucru presupus. Raportarea din teren se construiește pe modul standard de lucru al aplicației: articolele devizului intern se comasează în norme compuse, fiecare normă compusă primește un singur rol de resursă de tip manoperă — echipa generică —, iar fiecărei lucrări repartizate i se alocă o echipă nominală corespunzătoare rolului generic. Structurarea devizelor interne în acest fel este o condiție a raportării din teren. Repartizarea se face pe normele compuse ale devizului intern; dacă se pune în funcțiune și un instrument de planificare, ea se poate face pe activitățile graficului de execuție, iar forma finală se stabilește în analiză.\nPrecizare privind livrarea. myCharisma PM este aplicația mobilă a modulului Charisma Portfolio Management, cu licențiere proprie pe utilizator. Scopul cuprinde funcționalitatea standard a aplicației; orice funcționalitate în afara ei se estimează și se bugetează distinct."
+  }
+ ]
+}

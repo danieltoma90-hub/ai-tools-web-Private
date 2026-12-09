@@ -1,0 +1,30 @@
+{
+ "cheie": "cheltuielile-accesorii-incluse-in-costul-de-achizitie",
+ "denumire": "Cheltuielile accesorii incluse în costul de achiziție",
+ "capitol": "achizitii",
+ "incadrare": "Inclus",
+ "termeni": [
+  "accesorii",
+  "achizitie",
+  "cheltuielile",
+  "costul",
+  "incluse"
+ ],
+ "implicit": 0,
+ "actualizat": "2026-12-09",
+ "variante": [
+  {
+   "client": "Magnum Concrete Structure",
+   "denumire": "Cheltuielile accesorii incluse în costul de achiziție",
+   "vertical": "industrie-pe-proiecte",
+   "sursa": "continut_magnum.SUPLIMENTARE",
+   "descriere": "Transportul și celelalte cheltuieli accesorii intră în valoarea articolelor recepționate, nu în cheltuiala perioadei.",
+   "puncte": [
+    "Factura de transport se preia direct pe nota de intrare-recepție, prin tranzacția de generare a NIR-ului din factura de aprovizionare și factura de transport.",
+    "O factură auxiliară care acoperă mai multe recepții se repartizează pe notele de intrare-recepție aferente, iar sistemul actualizează diferența de preț a fiecărui articol."
+   ],
+   "fluxuri": [],
+   "nota": "Precizare. Cheltuielile accesorii cunoscute după închiderea recepției nu mai pot intra în costul de achiziție; ele rămân cheltuieli ale perioadei."
+  }
+ ]
+}
