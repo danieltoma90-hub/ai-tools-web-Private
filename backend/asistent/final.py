@@ -24,7 +24,10 @@ def _cale(s: dict, rest: str) -> str:
     return f"{depozit.cale_sesiune(s['email'], s['id'])}/{rest}"
 
 
-def config_soniox(s: dict, cu_traducere: bool = False) -> dict:
+def config_soniox(s: dict, cu_traducere: bool = False, live: bool = False) -> dict:
+    """Configurația Soniox a ședinței. `live` adaugă ce există doar pe fluxul în timp real:
+    detecția sfârșitului de frază, dacă e cerută (valorile recomandate de Soniox pentru răspuns
+    rapid; documentația spune că scade precizia separării vorbitorilor, de aceea e opțională)."""
     st = s["setari"]
     limbi = [st["limba_start"]] + [l for l in ses.LIMBI if l != st["limba_start"]]
     termeni = list(st.get("glosar") or []) + [p["nume"] for p in st.get("participanti") or []]
@@ -34,8 +37,12 @@ def config_soniox(s: dict, cu_traducere: bool = False) -> dict:
         general.append({"key": "Client", "value": p["nume"]})
     if s.get("subiect"):
         general.append({"key": "Subiect", "value": s["subiect"]})
-    return soniox.config_transcriere(limbi=limbi, termeni=termeni, general=general,
-                                     traducere=st.get("traducere", "") if cu_traducere else "")
+    cfg = soniox.config_transcriere(limbi=limbi, termeni=termeni, general=general,
+                                    traducere=st.get("traducere", "") if cu_traducere else "")
+    if live and st.get("detectie_final_fraza"):
+        cfg.update({"enable_endpoint_detection": True, "endpoint_latency_adjustment_level": 2,
+                    "endpoint_sensitivity": 0.3, "max_endpoint_delay_ms": 1500})
+    return cfg
 
 
 def _reuneste_rulare(s: dict, r: int) -> str | None:

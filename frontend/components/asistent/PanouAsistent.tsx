@@ -41,6 +41,8 @@ type Props = {
   numeUtilizator: string;
   intrebariRapide: string[];
   manualeActive: boolean;
+  /** Oprit = doar transcriere și traducere: asistentul nu analizează ședința. */
+  asistentActiv: boolean;
   scanare: { in_curs: boolean; eroare: string; n: number };
   evidentiat: string | null;
   onDuMa: (ms: number) => void;
@@ -100,10 +102,16 @@ export default function PanouAsistent(p: Props) {
   );
 }
 
-function Corelari({ carduri, scanare, onDuMa, onCard, onNume }: Props) {
+function Corelari({ carduri, scanare, asistentActiv, onDuMa, onCard, onNume }: Props) {
   const [copiat, setCopiat] = useState("");
   return (
     <>
+      {!asistentActiv && (
+        <Mesaj>
+          Asistentul e oprit: ședința merge doar cu transcrierea și traducerea, fără cost Claude. Îl pornești din antet
+          („🤖 Asistent oprit”).
+        </Mesaj>
+      )}
       <div className="text-[10.5px] text-slate-400 flex items-center gap-2">
         {scanare.in_curs ? <span>⏳ asistentul analizează ultimele minute…</span> : <span>Analizează la ~90 s, când se vorbește. {scanare.n} analize.</span>}
       </div>

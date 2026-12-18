@@ -18,6 +18,8 @@ type TokenRT = {
   speaker?: string;
   language?: string;
   translation_status?: string;
+  /** Doar pe tokenii de traducere: limba vorbirii pe care o traduc. */
+  source_language?: string;
 };
 
 type MesajRT = {
@@ -76,7 +78,7 @@ export class FluxTranscriere {
       timp: () => number;
       codNou: () => string;
       onToken: (t: TokenSesiune) => void;
-      onTraducere: (text: string) => void;
+      onTraducere: (text: string, limbaSursa: string) => void;
       onProvizoriu: (text: string, cod: string) => void;
       onStare: (stare: StareFlux, mesaj?: string) => void;
     }
@@ -249,7 +251,8 @@ export class FluxTranscriere {
         audio_format: "pcm_s16le",
         sample_rate: 16000,
         num_channels: 1,
-        enable_endpoint_detection: true,
+        // detecția sfârșitului de frază vine din setările ședinței (implicit oprită: Soniox
+        // spune că scade precizia separării vorbitorilor)
         ...this.config,
       };
       if (!cuSubprotocol) cfg.api_key = cheie;
@@ -332,11 +335,26 @@ export class FluxTranscriere {
   private tokeni(c: Conexiune, tokeni: TokenRT[]) {
     const esteprimar = c === this.primar() || (c.acceptaPana !== Infinity && !this.primarDeschis());
     const provizorii: TokenRT[] = [];
+    // Traducerea vine „bucată cu bucată, în aceeași ordine” cu vorbirea: o bucată = tokenii de
+    // traducere consecutivi din mesaj, cu aceeași limbă sursă. O trimitem întreagă, la locul ei
+    // în șir, ca să ajungă la fraza pe care o traduce, nu la una începută după ea.
+    let bucata = "";
+    let limbaBucatii = "";
+    const trimiteBucata = () => {
+      if (bucata && c === this.primar()) this.opt.onTraducere(bucata, limbaBucatii);
+      bucata = "";
+    };
     for (const t of tokeni) {
       if (t.translation_status === "translation") {
-        if (t.is_final && c === this.primar()) this.opt.onTraducere(t.text);
+        // documentația nu garantează câmpul is_final pe traduceri: lipsa lui înseamnă final
+        if (t.is_final === false) continue;
+        const sursa = t.source_language ?? "";
+        if (bucata && sursa !== limbaBucatii) trimiteBucata();
+        limbaBucatii = sursa;
+        bucata += t.text;
         continue;
       }
+      trimiteBucata();
       if (!t.is_final) {
         provizorii.push(t);
         continue;
@@ -365,6 +383,7 @@ export class FluxTranscriere {
       }
       this.opt.onToken(tok);
     }
+    trimiteBucata();
     if (esteprimar) {
       const text = provizorii.map((t) => t.text).join("");
       const eticheta = provizorii[0]?.speaker;

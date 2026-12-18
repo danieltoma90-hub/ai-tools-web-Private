@@ -280,8 +280,8 @@ def scanare_datorata(s: dict, timp_ms: int) -> str | None:
     rt = ses.runtime(s)
     if s["stare"] != "live" or (rt.get("scan") and not rt["scan"].done()) or not claude_configurat():
         return None
-    if ses.peste_limita(s):
-        return None
+    if ses.peste_limita(s) or not s["setari"].get("asistent_activ", True):
+        return None  # peste limita de cost sau asistentul oprit (doar transcriere și traducere)
     cuvinte_noi = tr.numar_cuvinte(ses.segmente(s)) - s["scanare"]["cuvinte"]
     if s["scanare"].get("subiect_schimbat") and cuvinte_noi >= SCANARE_SUBIECT_CUVINTE:
         return "subiect"

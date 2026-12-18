@@ -43,6 +43,8 @@ type Props = {
 };
 
 const SINCRONIZARE_MS = 10_000;
+// 2 ore de Opus la ~32 kbit/s ≈ 29 MB: sub 50 MB pe fișier și sub 300 de minute la Soniox.
+const ROTIRE_MS = 2 * 60 * 60 * 1000;
 
 function urmatorulCod(coduri: Iterable<string>): string {
   let max = 0;
@@ -59,7 +61,6 @@ export default function Sedinta(p: Props) {
   const [segmente, setSegmente] = useState<Segment[]>(s0.segmente);
   const [deschis, setDeschis] = useState<Segment | null>(null);
   const [provizoriu, setProvizoriu] = useState({ text: "", cod: "" });
-  const [trTarzii, setTrTarzii] = useState<Record<number, string>>({});
   const [carduri, setCarduri] = useState<Card[]>(s0.carduri);
   const [discutie, setDiscutie] = useState<Discutie[]>(s0.discutie);
   const [vorbitoriServer, setVorbitoriServer] = useState<Vorbitor[]>(s0.vorbitori_lista);
@@ -118,7 +119,15 @@ export default function Sedinta(p: Props) {
     cheie: null as CheieSoniox | null,
     oprit: false,
     pornit: false,
+    /** Traducerile sosite după ce fraza a plecat la server: se trimit ca evenimente „traducere”. */
+    traduceriDeTrimis: new Map<number, string>(),
+    /** Limba traducerii, pentru asamblor (care rulează în afara randării). */
+    tinta: s0.sursa === "vtt" ? "" : (s0.setari.traducere as string),
+    rotire: null as ReturnType<typeof setTimeout> | null,
   });
+  // reluarea înregistrării la fiecare 2 ore (vezi ROTIRE_MS); funcția e definită mai jos
+  const rulareNoua = useRef<() => void>(() => {});
+  const [asistentActiv, setAsistentActiv] = useState(s0.setari.asistent_activ !== false);
 
   const timp = useCallback(() => {
     const x = r.current;
@@ -156,6 +165,13 @@ export default function Sedinta(p: Props) {
     if (x.inZbor) return;
     x.inZbor = true;
     const ev = x.evenimente.splice(0);
+    // traducerile întârziate ale frazelor pe care serverul le are deja; celelalte pleacă odată cu fraza
+    for (const [n, trad] of x.traduceriDeTrimis) {
+      if (n <= x.ack) {
+        ev.push({ id: idNou(), tip: "traducere", n, trad });
+        x.traduceriDeTrimis.delete(n);
+      }
+    }
     const deTrimis = x.segmente.filter((s) => s.n > x.ack).slice(0, 300);
     try {
       const raspuns = await api.live(sid, {
@@ -249,7 +265,21 @@ export default function Sedinta(p: Props) {
         setAvertizari((a) => [...a, `O bucată din înregistrare (${hms(rulare.start + parte * 30_000)}) nu s-a încărcat.`]);
       });
     });
+    // O ședință lungă (6 ore) se înregistrează în rulări de cel mult 2 ore: un fișier reunit rămâne
+    // sub 50 MB (limita Storage) și sub 300 de minute (limita transcrierii finale Soniox).
+    if (x.rotire) clearTimeout(x.rotire);
+    x.rotire = setTimeout(() => {
+      void (async () => {
+        if (x.oprit || !x.captura) return;
+        await x.captura.opresteInregistrarea();
+        if (!x.oprit) rulareNoua.current();
+      })();
+    }, ROTIRE_MS);
   }, [sid]);
+
+  useEffect(() => {
+    rulareNoua.current = pornesteRulare;
+  }, [pornesteRulare]);
 
   const pornesteMotorul = useCallback(
     async (captura: Captura) => {
@@ -262,9 +292,13 @@ export default function Sedinta(p: Props) {
       x.oprit = false;
       const asamblor = new Asamblor(x.segmente.reduce((m, s) => Math.max(m, s.n), 0), {
         segment: adaugaSegment,
-        traducereTarzie: (n, text) => setTrTarzii((t) => ({ ...t, [n]: `${t[n] ?? ""}${text}` })),
+        traducereActualizata: (seg) => {
+          x.traduceriDeTrimis.set(seg.n, seg.trad ?? "");
+          setSegmente([...x.segmente]);
+        },
         sursa: (a, b) => x.niveluri.sursa(a, b),
         subiect: () => x.subiectCurent,
+        tinta: () => x.tinta,
       });
       x.asamblor = asamblor;
       const cheie = await api.soniox(sid);
@@ -285,8 +319,8 @@ export default function Sedinta(p: Props) {
           asamblor.token(t);
           setDeschis(asamblor.deschis());
         },
-        onTraducere: (text) => {
-          asamblor.traducere(text);
+        onTraducere: (text, limbaSursa) => {
+          asamblor.traducere(text, limbaSursa);
           setDeschis(asamblor.deschis());
         },
         onProvizoriu: (text, cod) => setProvizoriu({ text, cod }),
@@ -441,6 +475,7 @@ export default function Sedinta(p: Props) {
   const schimbaTraducerea = useCallback(
     (t: string) => {
       setTraducere(t);
+      r.current.tinta = t;
       eveniment("setari", { setari: { traducere: t } });
       void r.current.flux?.schimba({ translation: t ? { type: "one_way", target_language: t } : undefined });
     },
@@ -451,6 +486,7 @@ export default function Sedinta(p: Props) {
     const x = r.current;
     if (!x.captura) return;
     if (!pauza) {
+      if (x.rotire) clearTimeout(x.rotire);
       x.captura.pauza(true);
       x.flux?.pauza(true);
       x.asamblor?.inchide();
@@ -484,6 +520,7 @@ export default function Sedinta(p: Props) {
     if (!window.confirm("Închei ședința? Înregistrarea se oprește, iar transcrierea finală pornește pe toată înregistrarea.")) return;
     const x = r.current;
     x.oprit = true;
+    if (x.rotire) clearTimeout(x.rotire);
     try {
       setIncheiere("Opresc înregistrarea…");
       x.asamblor?.inchide();
@@ -609,6 +646,18 @@ export default function Sedinta(p: Props) {
           {p.mod === "reda" && !redareGata && (
             <Comutator<string> mic value={String(viteza)} optiuni={[["1", "×1"], ["4", "×4"], ["16", "×16"], ["60", "×60"]]} onChange={(v) => setViteza(Number(v))} />
           )}
+          <Buton
+            mic
+            tip={asistentActiv ? "tertiar" : "secundar"}
+            onClick={() => {
+              const nou = !asistentActiv;
+              setAsistentActiv(nou);
+              eveniment("setari", { setari: { asistent_activ: nou } });
+            }}
+            titlu="Asistentul Claude: corelări, prezentări, sugestii. Oprit = doar transcriere și traducere, fără cost Claude în ședință."
+          >
+            {asistentActiv ? "🤖 Asistent pornit" : "🤖 Asistent oprit"}
+          </Buton>
           <Buton mic tip="tertiar" onClick={marcheaza} titlu="Scurtătură: M">
             📍 Marchează momentul
           </Buton>
@@ -800,7 +849,6 @@ export default function Sedinta(p: Props) {
           traducere={traducere}
           treceri={treceri}
           agenda={agenda}
-          traduceriTarzii={trTarzii}
           focus={focus}
           onAsculta={asculta}
           onVorbitor={(cod) => {
@@ -820,6 +868,7 @@ export default function Sedinta(p: Props) {
           numeUtilizator={p.numeUtilizator}
           intrebariRapide={p.intrebariRapide}
           manualeActive={s0.setari.manuale}
+          asistentActiv={asistentActiv}
           scanare={scanare}
           evidentiat={evidentiat}
           onDuMa={duMa}

@@ -18,20 +18,34 @@ export type TokenSesiune = {
   limba: string;
 };
 
-type Cuvant = TokenSesiune & { trad: string };
+type Cuvant = TokenSesiune;
+
+// Câte fraze închise mai pot primi traducere. Soniox traduce „pe bucăți, în ordine”, fără ore pe
+// tokenii de traducere; o traducere nu ajunge mai târziu de câteva fraze după original.
+const FRAZE_IN_ASTEPTARE = 10;
+// O frază cu atât mai puțin text e „tradusă” după prima bucată de traducere („Evet.” → „Da.”).
+const FRAZA_SCURTA = 12;
 
 export class Asamblor {
   private curent: Cuvant[] = [];
   private ultimaActivitate = 0;
   private n: number;
+  /** Frazele închise recent, aceleași obiecte ca în lista paginii: traducerea le completează pe loc. */
+  private recente: Segment[] = [];
+  private tradDeschis = "";
+  /** Unde a ajuns traducerea: o frază închisă, fraza deschisă sau nicăieri încă. */
+  private indicator: Segment | "deschis" | null = null;
 
   constructor(
     nStart: number,
     private readonly cb: {
       segment: (s: Segment) => void;
-      traducereTarzie: (n: number, text: string) => void;
+      /** O frază deja închisă a primit (încă o bucată de) traducere. */
+      traducereActualizata: (s: Segment) => void;
       sursa: (start: number, end: number) => string;
       subiect: () => string;
+      /** Limba în care se traduce acum ("" = fără traducere). */
+      tinta: () => string;
     }
   ) {
     this.n = nStart;
@@ -64,14 +78,64 @@ export class Asamblor {
         this.inchide();
       }
     }
-    this.curent.push({ ...t, text: text.trim(), trad: "" });
+    this.curent.push({ ...t, text: text.trim() });
   }
 
-  /** Traducerea vine după vorbirea pe care o traduce; se lipește de ultimul cuvânt. */
-  traducere(text: string): void {
-    const ultim = this.curent[this.curent.length - 1];
-    if (ultim) ultim.trad += text;
-    else if (this.n > 0) this.cb.traducereTarzie(this.n, text);
+  /**
+   * O bucată de traducere. Soniox o trimite după vorbirea pe care o traduce și în aceeași ordine,
+   * dar fără ore și fără legătură cu fraza: între timp poate începe să vorbească altcineva.
+   * De aceea traducerea merge la fraza în limba ei sursă (`source_language`), iar indicatorul
+   * doar înaintează: trece la fraza următoare în aceeași limbă abia când cea curentă e tradusă
+   * în mare parte. Așa, în ședințele turcă ↔ română, traducerea vorbitorului turc nu ajunge pe
+   * rândul românului care a intrat peste el.
+   */
+  traducere(text: string, limbaSursa = ""): void {
+    if (!text) return;
+    const lista: (Segment | null)[] = [...this.recente];
+    if (this.curent.length) lista.push(null); // null = fraza încă deschisă
+    if (!lista.length) return;
+    const limbi = (c: Segment | null) => (c ? c.limbi ?? [c.limba] : this.limbiDeschis());
+    const textul = (c: Segment | null) => (c ? c.text : this.curent.map((x) => x.text).join(" "));
+    const tradul = (c: Segment | null) => (c ? c.trad ?? "" : this.tradDeschis);
+    const tinta = this.cb.tinta();
+    const eligibila = (c: Segment | null) => {
+      const l = limbi(c).filter(Boolean);
+      if (limbaSursa) return l.includes(limbaSursa);
+      return !(l.length === 1 && l[0] === tinta); // fără limba sursă: sărim doar frazele deja în limba țintă
+    };
+    const tradusa = (c: Segment | null) => {
+      const tr = tradul(c);
+      return !!tr && (textul(c).length <= FRAZA_SCURTA || tr.replace(/\s+/g, " ").length >= 0.7 * textul(c).length);
+    };
+    const eligibile = lista.map((c, k) => (eligibila(c) ? k : -1)).filter((k) => k >= 0);
+    let k: number;
+    if (!eligibile.length) {
+      k = lista.length - 1; // nicio potrivire: ca înainte, la ultima frază
+    } else {
+      const acum = this.indicator === null ? -1 : this.indicator === "deschis" ? lista.indexOf(null) : lista.indexOf(this.indicator);
+      if (acum >= 0 && eligibile.includes(acum)) {
+        const urm = eligibile.find((x) => x > acum);
+        k = urm !== undefined && tradusa(lista[acum]) ? urm : acum;
+      } else {
+        k =
+          eligibile.find((x) => x > acum && !tradul(lista[x])) ??
+          eligibile.find((x) => !tradul(lista[x])) ??
+          eligibile[eligibile.length - 1];
+      }
+    }
+    const c = lista[k];
+    if (c === null) {
+      this.tradDeschis += text;
+      this.indicator = "deschis";
+    } else {
+      c.trad = (c.trad ?? "") + text;
+      this.indicator = c;
+      this.cb.traducereActualizata(c);
+    }
+  }
+
+  private limbiDeschis(): string[] {
+    return [...new Set(this.curent.map((c) => c.limba).filter(Boolean))];
   }
 
   /** Închide fraza deschisă dacă a tăcut destul. Se cheamă periodic. */
@@ -83,6 +147,13 @@ export class Asamblor {
     if (!this.curent.length) return;
     const s = this.construieste(this.curent, ++this.n);
     this.curent = [];
+    this.tradDeschis = "";
+    if (this.indicator === "deschis") this.indicator = s;
+    this.recente.push(s);
+    if (this.recente.length > FRAZE_IN_ASTEPTARE) {
+      const iesita = this.recente.shift();
+      if (this.indicator === iesita) this.indicator = null;
+    }
     this.cb.segment(s);
   }
 
@@ -117,8 +188,9 @@ export class Asamblor {
       start,
       end,
       limba,
+      limbi: [...limbi.keys()],
       text,
-      trad: cuv.map((c) => c.trad).join("").replace(/\s+/g, " ").trim(),
+      trad: this.tradDeschis,
       nesigure,
       sursa: this.cb.sursa(start, end),
       subiect: this.cb.subiect(),

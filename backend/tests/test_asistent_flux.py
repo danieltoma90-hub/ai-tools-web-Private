@@ -291,3 +291,29 @@ async def test_corectura_se_noteaza_pe_limba(client, utilizator, depozit_memorie
         "corectura": {"n": 1, "inainte": "kapax", "dupa": "CAPEX"}})).json()
     assert r["final_date"]["segmente"][0]["text"].startswith("CAPEX bütçesi")
     assert r["rata_corecturi"]["tr"]["corectate"] == 1
+
+
+async def test_sedinta_lunga_pe_mai_multe_rulari(client, utilizator, depozit_memorie, claude_simulat, monkeypatch):
+    """O ședință de 6 ore se înregistrează în rulări de 2 ore: fiecare se transcrie separat, iar
+    orele frazelor finale rămân orele din ședință (rularea 2 pornește la 02:00:00)."""
+    monkeypatch.setenv("SONIOX_API_KEY", "k")
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [
+        _seg(1, "V1", 1000, "Bugün onay akışını konuşacağız."), _seg(2, "V1", 7_200_500, "İkinci bölüm başlıyor.")],
+        "timp_ms": 7_210_000})
+    for r, start in ((1, 0), (2, 7_200_000)):
+        semnat = (await client.post(f"{P}/sesiuni/{sid}/audio/semnat",
+                                    json={"r": r, "parte": 0, "bytes": 3, "start_ms": start})).json()
+        depozit_memorie[semnat["cale"]] = b"abc"
+    apeluri = []
+
+    async def transcrie(url, config, ref="", la_pas=None):
+        apeluri.append(url)
+        return ([{"text": "Merhaba", "start_ms": 500, "end_ms": 900, "speaker": "1", "language": "tr", "confidence": 0.9}], 3_600_000)
+
+    monkeypatch.setattr(soniox, "transcrie_complet", transcrie)
+    j = jobs.get_job((await client.post(f"{P}/sesiuni/{sid}/incheie")).json()["job_id"])
+    assert j["status"] == "done", j
+    assert [u.rsplit("/", 1)[-1] for u in apeluri] == ["r1.webm", "r2.webm"]
+    assert [x["start"] for x in j["final"]["segmente"]] == [500, 7_200_500]
+    assert ses._sesiuni[sid]["cost"]["soniox_asincron_s"] == 7200.0

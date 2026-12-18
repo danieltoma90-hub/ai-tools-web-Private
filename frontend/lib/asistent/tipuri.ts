@@ -11,6 +11,8 @@ export type Segment = {
   start: number;
   end: number;
   limba: string;
+  /** Toate limbile cuvintelor frazei (o frază poate amesteca turca cu engleza). */
+  limbi?: string[];
   text: string;
   trad?: string;
   nesigure: [number, number, number][];
@@ -84,6 +86,10 @@ export type Setari = {
   module_manuale: string[];
   verificare_sens: boolean;
   sugestii_agenda: boolean;
+  /** Asistentul Claude în ședință; oprit = doar transcriere și traducere (fără cost Claude live). */
+  asistent_activ: boolean;
+  /** Detecția sfârșitului de frază la Soniox: text final mai repede, vorbitori separați mai slab. */
+  detectie_final_fraza: boolean;
   limita_usd: number;
   participanti: Participant[];
   glosar: string[];

@@ -48,12 +48,17 @@ def setari_implicite() -> dict:
         "manuale": False, "module_manuale": [], "verificare_sens": True, "sugestii_agenda": True,
         "limita_usd": 15.0, "participanti": [], "glosar": [], "domeniu": "",
         "surse": {"microfon": True, "online": True},
+        # oprit = doar transcriere și traducere (fără apeluri Claude în ședință)
+        "asistent_activ": True,
+        # detecția sfârșitului de frază la Soniox: text final mai repede, vorbitori separați mai slab
+        "detectie_final_fraza": False,
     }
 
 
 def curata_setari(setari: dict | None, baza: dict | None = None) -> dict:
     """Setările primite din pagină, peste cele existente, cu valorile validate."""
-    rez = dict(baza or setari_implicite())
+    # setările noi apar și la ședințele create înainte de ele
+    rez = {**setari_implicite(), **(baza or {})}
     for k, v in (setari or {}).items():
         if k in rez:
             rez[k] = v
@@ -77,6 +82,8 @@ def curata_setari(setari: dict | None, baza: dict | None = None) -> dict:
         for p in (rez["participanti"] or []) if isinstance(p, dict) and str(p.get("nume", "")).strip()
     ][:60]
     rez["module_manuale"] = [str(m) for m in (rez["module_manuale"] or [])][:10]
+    for k in ("asistent_activ", "detectie_final_fraza", "manuale", "verificare_sens", "sugestii_agenda"):
+        rez[k] = bool(rez[k])
     return rez
 
 
@@ -547,10 +554,18 @@ def _aplica(s: dict, ev: dict) -> None:
     elif tip == "limba":
         s["evenimente"].append({"ms": ms, "dupa_n": ack(s), "text": f"— Limba transcrierii: {ev.get('limba')} —"})
     elif tip == "setari":
-        permise = {"sugestii_agenda", "traducere", "limita_usd", "limba_intrebari", "manuale", "module_manuale"}
+        permise = {"sugestii_agenda", "traducere", "limita_usd", "limba_intrebari", "manuale", "module_manuale",
+                   "asistent_activ"}
         s["setari"] = curata_setari({k: v for k, v in (ev.get("setari") or {}).items() if k in permise}, s["setari"])
         if not peste_limita(s):
             s["scanare"]["oprita_limita"] = False
+    elif tip == "traducere":
+        # traducerea sosită după ce fraza a plecat la server (Soniox o trimite pe bucăți, după vorbire)
+        n = int(ev.get("n") or 0)
+        seg = next((x for x in reversed(segmente(s)) if x["n"] == n), None)
+        if seg is not None:
+            seg["trad"] = str(ev.get("trad") or "")[:MAX_TEXT_SEGMENT]
+            runtime(s)["seg_murdar"] = True
     elif tip in ("pauza", "reluare"):
         s["evenimente"].append({"ms": ms, "dupa_n": ack(s), "text": f"— {'Pauză' if tip == 'pauza' else 'Reluare'} la {tr.hms(ms)} —"})
 

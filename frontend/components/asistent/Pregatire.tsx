@@ -832,6 +832,10 @@ function PasTranscriere({ setari, modifica }: { setari: Setari; modifica: Modifi
         <Bifa checked={setari.verificare_sens} onChange={(v) => modifica({ setari: { verificare_sens: v } })}>
           La final, Claude verifică sensul transcrierii și marchează locurile suspecte [DEDUCȚIE].
         </Bifa>
+        <Bifa checked={!!setari.detectie_final_fraza} onChange={(v) => modifica({ setari: { detectie_final_fraza: v } })}>
+          Detecția sfârșitului de frază: textul final apare mai repede, dar Soniox separă vorbitorii mai slab. Oprită
+          implicit; textul provizoriu apare oricum imediat.
+        </Bifa>
         <Bifa checked={false} disabled onChange={() => {}}>
           A doua transcriere, cu alt motor <Eticheta>task separat</Eticheta>
         </Bifa>
@@ -900,6 +904,10 @@ function PasModel({ setari, modifica }: { setari: Setari; modifica: Modifica }) 
       </p>
       <Bifa checked={setari.sugestii_agenda} onChange={(v) => modifica({ setari: { sugestii_agenda: v } })}>
         Asistentul poate sugera că discuția a trecut la alt subiect din agendă sau la ceva ce nu e în agendă.
+      </Bifa>
+      <Bifa checked={setari.asistent_activ !== false} onChange={(v) => modifica({ setari: { asistent_activ: v } })}>
+        <b>Asistentul în ședință</b> (corelări, prezentări, sugestii). Debifat = doar transcriere și traducere, fără cost
+        Claude în timpul ședinței, de exemplu pentru un test de traducere. Se poate porni și opri și din antetul ședinței.
       </Bifa>
     </Pas>
   );

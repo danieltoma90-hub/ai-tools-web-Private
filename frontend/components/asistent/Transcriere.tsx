@@ -14,7 +14,6 @@ type Props = {
   traducere: string;
   treceri: { subiect: string; ms: number }[];
   agenda: SubiectAgenda[];
-  traduceriTarzii: Record<number, string>;
   focus: number | null;
   onAsculta: (ms: number) => void;
   onVorbitor: (cod: string) => void;
@@ -84,7 +83,6 @@ export default function Transcriere(p: Props) {
               nume={p.nume}
               limbaCurenta={p.limbaCurenta}
               traducere={p.traducere}
-              tradTarzie={p.traduceriTarzii[r.s.n]}
               onAsculta={p.onAsculta}
               onVorbitor={p.onVorbitor}
             />
@@ -112,16 +110,15 @@ function Rand({
   nume,
   limbaCurenta,
   traducere,
-  tradTarzie,
   onAsculta,
   onVorbitor,
 }: Pick<Props, "nume" | "limbaCurenta" | "traducere" | "onAsculta" | "onVorbitor"> & {
   s: Segment;
   esteDeschis: boolean;
-  tradTarzie?: string;
 }) {
   const alta = s.limba && s.limba !== limbaCurenta;
-  const trad = [s.trad, tradTarzie].filter(Boolean).join(" ");
+  // traducerea vine pe bucăți, cu spațiile ei; o arătăm curată
+  const trad = (s.trad ?? "").replace(/\s+/g, " ").trim();
   const culoare = culoareVorbitor(s.v);
   return (
     <div className={`grid ${traducere ? "md:grid-cols-2" : ""} gap-x-3 rounded-md px-1 ${esteDeschis ? "opacity-70" : ""}`} data-start={s.start}>

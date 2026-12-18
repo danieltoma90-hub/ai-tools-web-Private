@@ -359,7 +359,7 @@ async def cheie_soniox(sid: str, user=Depends(cere)):
     if s["stare"] != "live":
         raise HTTPException(status_code=409, detail="Ședința nu e pornită.")
     try:
-        return {**await soniox.cheie_temporara(), "config": fin.config_soniox(s, cu_traducere=True)}
+        return {**await soniox.cheie_temporara(), "config": fin.config_soniox(s, cu_traducere=True, live=True)}
     except soniox.SonioxNeconfigurat as e:
         raise HTTPException(status_code=503, detail=str(e))
     except soniox.EroareSoniox as e:
