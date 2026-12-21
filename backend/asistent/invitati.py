@@ -27,7 +27,9 @@ LIMBI = ("tr", "en", "ro")
 MAX_INVITATI = 20
 PREZENT_S = 30  # invitatul e „conectat” dacă a citit în ultimele 30 s
 GAZDA_TACUTA_S = 20  # gazda „transmite” dacă a trimis în ultimele 20 s
-BILET_S = 12 * 3600
+# biletul ține 10 minute: firul nu întreabă de cont la fiecare citire, iar biletul următor se cere pe
+# ruta autentificată, care verifică din nou contul, grupul și invitația (un cont scos pierde firul)
+BILET_S = 10 * 60
 MAX_LINII = 4000  # pe limbă: o ședință de 6 ore are câteva mii de fraze
 MAX_LINII_LOT = 300
 MAX_TEXT = 4000
@@ -104,7 +106,7 @@ def _semn(corp: str) -> str:
 
 
 def bilet(sid: str, email: str, rol: str) -> str:
-    """Bilet de 12 ore pentru firul unei ședințe: `gazda` scrie, `invitat` citește."""
+    """Bilet de 10 minute pentru firul unei ședințe: `gazda` scrie, `invitat` citește."""
     corp = _b64(json.dumps({"s": sid, "e": curata_email(email), "r": rol, "x": _acum() + BILET_S},
                            separators=(",", ":")).encode())
     return f"{corp}.{_semn(corp)}"

@@ -23,7 +23,8 @@ def _gazda(s: dict) -> str:
     return acces.nume_utilizator({"email": s["email"]})
 
 
-def _live(sid: str) -> dict | None:
+def _sedinta(sid: str) -> dict | None:
+    """Ședința din memoria serverului (o ședință live e mereu acolo), oricare i-ar fi starea."""
     return next(iter(ses.in_memorie(sid)), None)
 
 
@@ -38,9 +39,11 @@ async def sedinte(user=Depends(cere)):
 
 @router.post("/sedinte/{sid}/bilet")
 async def bilet(sid: str, user=Depends(cere)):
+    """Biletul de 10 minute al invitatului. Se dă oricare ar fi starea ședinței: biletul poate expira și
+    după încheiere, iar firul spune atunci „s-a încheiat” (fără text), nu „nu e live”."""
     email = acces.email_din(user)
-    s = _live(sid)
-    if s is None or s.get("stare") != "live" or not inv.e_invitat(s, email):
+    s = _sedinta(sid)
+    if s is None or not inv.e_invitat(s, email):
         raise HTTPException(status_code=404, detail="Ședința nu e live acum sau nu ești invitat la ea.")
     return {"bilet": inv.bilet(sid, email, "invitat"), "titlu": inv.titlu(s), "gazda": _gazda(s)}
 
@@ -61,7 +64,7 @@ async def citeste_fir(sid: str, bilet: str = "", limba: str = "", dupa: int = 0)
     date = _verifica(bilet, sid, "invitat")
     if limba not in inv.LIMBI:
         raise HTTPException(status_code=422, detail="Limba poate fi tr, en sau ro.")
-    s = _live(sid)
+    s = _sedinta(sid)
     if s is None:  # serverul a repornit, iar gazda încă n-a resincronizat ședința
         return {"stare": "asteptare", "gazda_activa": False, "pornita": False, "limba": limba,
                 "linii": [], "deschis": None, "ver": max(0, dupa), "titlu": ""}

@@ -276,6 +276,45 @@ async def test_biletele_gresite_sunt_refuzate(client, depozit_memorie, ceas):
     assert (await _citeste(client, sid, b_ayse, "tr")).status_code == 401
 
 
+async def test_contul_scos_din_grup_pierde_traducerea_in_zece_minute(client, depozit_memorie, ceas, monkeypatch):
+    """Firul nu întreabă de cont la fiecare citire: biletul ține 10 minute, apoi pagina cere altul pe
+    ruta autentificată, care verifică din nou contul (dezactivat?), grupul și invitația."""
+    cfg = {"x": acces.valideaza(acces.config_implicita({AYSE: acces.INVITATI}))}
+    monkeypatch.setattr(acces, "incarca_config", lambda fortat=False, strict=False: cfg["x"])
+    monkeypatch.setattr(acces, "are_acces", ARE_ACCES_REAL)
+    sid = await _sesiune_live(client)
+    await _invita(client, sid, AYSE)
+    b_ayse = await _bilet_invitat(client, sid, AYSE)
+    # adminul o mută pe Ayse într-un grup fără „Traducere live”
+    cfg["x"] = acces.valideaza(acces.config_implicita({AYSE: acces.TOTALSOFT}))
+    ceas[0] += 9 * 60
+    assert (await _citeste(client, sid, b_ayse, "tr")).status_code == 200
+    ceas[0] += 2 * 60
+    assert (await _citeste(client, sid, b_ayse, "tr")).status_code == 401
+    ca(AYSE)
+    assert (await client.post(f"{T}/sedinte/{sid}/bilet")).status_code == 403
+
+
+async def test_biletele_reinnoite_continua_de_unde_au_ramas(client, depozit_memorie, ceas):
+    sid = await _sesiune_live(client)
+    await _invita(client, sid, AYSE)
+    b_gazda = await _bilet_gazda(client, sid)
+    await _trimite(client, sid, b_gazda, {"tr": {"linii": [_linie(1, "a", "A")], "deschis": None}})
+    b_ayse = await _bilet_invitat(client, sid, AYSE)
+    await _citeste(client, sid, b_ayse, "tr")  # intră după fraza 1
+    await _trimite(client, sid, b_gazda, {"tr": {"linii": [_linie(2, "b", "B")], "deschis": None}})
+    ceas[0] += inv.BILET_S + 1
+    # ambele bilete au expirat: gazda și invitatul cer altele și continuă
+    app.dependency_overrides.clear()
+    r = await client.post(f"{T}/fir/{sid}", params={"bilet": b_gazda}, json={"stare": "live", "limbi": {}})
+    assert r.status_code == 401
+    b_gazda = await _bilet_gazda(client, sid)
+    await _trimite(client, sid, b_gazda, {"tr": {"linii": [_linie(3, "c", "C")], "deschis": None}})
+    assert (await _citeste(client, sid, b_ayse, "tr")).status_code == 401
+    b_ayse = await _bilet_invitat(client, sid, AYSE)
+    assert [x["k"] for x in (await _citeste(client, sid, b_ayse, "tr")).json()["linii"]] == [2, 3]
+
+
 async def test_invitatul_scos_nu_mai_vede_nimic(client, depozit_memorie, ceas):
     sid = await _sesiune_live(client)
     await _invita(client, sid, AYSE)
@@ -302,6 +341,29 @@ async def test_dupa_incheiere_invitatii_nu_mai_vad_nimic(client, depozit_memorie
     assert r["stare"] == "incheiata" and r["linii"] == [] and r["deschis"] is None
     ca(AYSE)
     assert (await client.get(f"{T}/sedinte")).json()["sedinte"] == []
+
+
+async def test_biletul_expirat_dupa_incheiere_duce_la_sedinta_incheiata(client, depozit_memorie, ceas, monkeypatch):
+    """Biletul poate expira chiar după încheiere: cel nou trebuie să arate „s-a încheiat”, nu „nu e live”."""
+    sid = await _sesiune_live(client)
+    await _invita(client, sid, AYSE)
+    b_ayse = await _bilet_invitat(client, sid, AYSE)
+    await _citeste(client, sid, b_ayse, "tr")
+
+    async def finalizeaza(s, la_pas):
+        return {}
+
+    monkeypatch.setattr(fin, "finalizeaza", finalizeaza)
+    ca(GAZDA)
+    assert (await client.post(f"{P}/sesiuni/{sid}/incheie")).status_code == 200
+    ceas[0] += inv.BILET_S + 1
+    assert (await _citeste(client, sid, b_ayse, "tr")).status_code == 401
+    b_ayse = await _bilet_invitat(client, sid, AYSE)
+    r = (await _citeste(client, sid, b_ayse, "tr", 0)).json()
+    assert r["stare"] == "incheiata" and r["linii"] == []
+    # cine nu e invitat tot nu primește bilet
+    ca(ION)
+    assert (await client.post(f"{T}/sedinte/{sid}/bilet")).status_code == 404
 
 
 # ── fluxurile Soniox ale invitaților ───────────────────────────────────────
