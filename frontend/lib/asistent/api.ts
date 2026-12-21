@@ -7,6 +7,7 @@ import type {
   Final,
   Fisa,
   ItemMinuta,
+  ListaInvitati,
   Partener,
   RaspunsLive,
   RezumatSesiune,
@@ -114,9 +115,10 @@ export const api = {
 
   porneste: (sid: string, sursa: string, acord: boolean) =>
     cere<Sesiune>(`/sesiuni/${sid}/porneste`, json("POST", { sursa, acord })),
-  soniox: (sid: string) =>
+  /** Cheia unui flux live: fără `traducere`, fluxul gazdei; cu ea, un flux pentru invitații din limba aceea. */
+  soniox: (sid: string, traducere = "") =>
     cere<{ api_key: string; expira: string; ws_url: string; model: string; config: Record<string, unknown> }>(
-      `/sesiuni/${sid}/soniox`,
+      `/sesiuni/${sid}/soniox${traducere ? `?traducere=${traducere}` : ""}`,
       { method: "POST" }
     ),
   semneazaAudio: (sid: string, r: number, parte: number, bytes: number, start_ms: number) =>
@@ -124,11 +126,23 @@ export const api = {
   audioUrls: (sid: string, r: number) => cere<{ urls: string[] }>(`/sesiuni/${sid}/audio/${r}`),
   live: (
     sid: string,
-    lot: { segmente: Segment[]; evenimente: Eveniment[]; ver: number; timp_ms: number; soniox_s: { live: number; traducere: number } }
+    lot: {
+      segmente: Segment[];
+      evenimente: Eveniment[];
+      ver: number;
+      timp_ms: number;
+      soniox_s: { live: number; traducere: number; invitati?: number };
+    }
   ) => cere<RaspunsLive>(`/sesiuni/${sid}/live`, json("POST", lot)),
   intrebare: (sid: string, text: string, cu_manual: boolean) =>
     cere<{ id: string }>(`/sesiuni/${sid}/intrebare`, json("POST", { text, cu_manual })),
   incheie: (sid: string) => cere<Job>(`/sesiuni/${sid}/incheie`, { method: "POST" }),
+
+  invitati: (sid: string) => cere<ListaInvitati>(`/sesiuni/${sid}/invitati`),
+  invita: (sid: string, email: string) => cere<ListaInvitati>(`/sesiuni/${sid}/invitati`, json("POST", { email })),
+  scoateInvitat: (sid: string, email: string) =>
+    cere<ListaInvitati>(`/sesiuni/${sid}/invitati/${encodeURIComponent(email)}`, { method: "DELETE" }),
+  biletGazda: (sid: string) => cere<{ bilet: string }>(`/sesiuni/${sid}/invitati/bilet`, { method: "POST" }),
 
   semneazaInregistrare: (sid: string, filename: string, bytes: number, tip: "audio" | "vtt") =>
     cere<Semnat>(`/sesiuni/${sid}/inregistrare/semnat`, json("POST", { filename, bytes, tip })),

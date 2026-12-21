@@ -156,6 +156,15 @@ class SesiuneNegasita(Exception):
     pass
 
 
+def in_memorie(sid: str | None = None) -> list[dict]:
+    """Ședințele încărcate acum (toate, sau doar `sid`), fără verificarea proprietarului.
+    O ședință live e mereu aici: pagina gazdei o sincronizează la 10 s."""
+    if sid is not None:
+        s = _sesiuni.get(sid)
+        return [s] if s is not None else []
+    return list(_sesiuni.values())
+
+
 def _din_memorie(email: str, sid: str) -> dict | None:
     s = _sesiuni.get(sid)
     if s is not None and s["email"] == email.lower():
@@ -318,6 +327,8 @@ def cost_soniox(s: dict) -> float:
     c = s.get("cost") or {}
     return (c.get("soniox_live_s", 0) * soniox.PRET_LIVE_ORA
             + c.get("soniox_traducere_s", 0) * soniox.PRET_TRADUCERE_ORA
+            # fluxurile deschise pentru limbile invitaților: fiecare cu traducere
+            + c.get("soniox_invitati_s", 0) * (soniox.PRET_LIVE_ORA + soniox.PRET_TRADUCERE_ORA)
             + c.get("soniox_asincron_s", 0) * soniox.PRET_ASINCRON_ORA) / 3600
 
 

@@ -3,9 +3,12 @@
 // bucăți în Storage, iar la ~10 s pagina trimite frazele noi și schimbările ei la server și
 // primește în același răspuns cardurile și răspunsurile asistentului. Același ecran redă și o
 // înregistrare încărcată („ca în ședință”), cu frazele transcrise deja.
+// Invitații (PanouInvitati) văd doar traducerea, fiecare în limba lui: firele lor le ține
+// FireInvitati, cu câte un flux Soniox pentru fiecare limbă cerută în afară de a gazdei.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, urca } from "@/lib/asistent/api";
 import { Captura, Redare, type RezultatCaptare } from "@/lib/asistent/audio";
+import { FireInvitati, type FluxInvitati } from "@/lib/asistent/invitati";
 import { Asamblor, Niveluri, sugestieLimba } from "@/lib/asistent/segmente";
 import { FluxTranscriere, type CheieSoniox, type StareFlux } from "@/lib/asistent/soniox";
 import {
@@ -16,6 +19,7 @@ import {
   type Card,
   type Discutie,
   type Eveniment,
+  type Invitat,
   type ItemMinuta,
   type Limba,
   type Segment,
@@ -27,6 +31,7 @@ import {
   type Vorbitor,
 } from "@/lib/asistent/tipuri";
 import PanouAsistent, { type Fila } from "./PanouAsistent";
+import PanouInvitati from "./PanouInvitati";
 import Transcriere from "./Transcriere";
 import { Buton, Comutator, INPUT, Mesaj, dolari } from "./ui";
 
@@ -93,6 +98,11 @@ export default function Sedinta(p: Props) {
   const [subiectNou, setSubiectNou] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [areCaptura, setAreCaptura] = useState(!!p.captura);
+  const [invitati, setInvitati] = useState<Invitat[]>(() =>
+    (s0.invitati ?? []).map((i) => ({ email: i.email, conectat: false, limba: "" }))
+  );
+  const [fluxuriInvitati, setFluxuriInvitati] = useState<FluxInvitati[]>([]);
+  const [panouInvitati, setPanouInvitati] = useState(false);
 
   const r = useRef({
     t0: 0,
@@ -124,6 +134,11 @@ export default function Sedinta(p: Props) {
     /** Limba traducerii, pentru asamblor (care rulează în afara randării). */
     tinta: s0.sursa === "vtt" ? "" : (s0.setari.traducere as string),
     rotire: null as ReturnType<typeof setTimeout> | null,
+    /** Firele invitaților (doar traducerea, fiecare în limba lui). */
+    fi: null as FireInvitati | null,
+    areInvitati: (s0.invitati ?? []).length > 0,
+    /** Limba vorbită acum, pentru fluxurile invitaților (care rulează în afara randării). */
+    limbaVorbita: s0.setari.limba_start as string,
   });
   // reluarea înregistrării la fiecare 2 ore (vezi ROTIRE_MS); funcția e definită mai jos
   const rulareNoua = useRef<() => void>(() => {});
@@ -179,7 +194,11 @@ export default function Sedinta(p: Props) {
         evenimente: ev,
         ver: x.ver,
         timp_ms: Math.round(timp()),
-        soniox_s: { live: x.flux?.secundeLive ?? 0, traducere: x.flux?.secundeTraducere ?? 0 },
+        soniox_s: {
+          live: x.flux?.secundeLive ?? 0,
+          traducere: x.flux?.secundeTraducere ?? 0,
+          invitati: x.fi?.secunde() ?? 0,
+        },
       });
       x.ack = raspuns.ack;
       x.ver = raspuns.ver;
@@ -281,6 +300,12 @@ export default function Sedinta(p: Props) {
     rulareNoua.current = pornesteRulare;
   }, [pornesteRulare]);
 
+  // firele invitaților merg doar cât ședința are invitați
+  useEffect(() => {
+    r.current.areInvitati = invitati.length > 0;
+    r.current.fi?.seteazaActiv(invitati.length > 0);
+  }, [invitati.length]);
+
   const pornesteMotorul = useCallback(
     async (captura: Captura) => {
       const x = r.current;
@@ -291,10 +316,15 @@ export default function Sedinta(p: Props) {
       x.ceasAudio = x.baza;
       x.oprit = false;
       const asamblor = new Asamblor(x.segmente.reduce((m, s) => Math.max(m, s.n), 0), {
-        segment: adaugaSegment,
+        segment: (seg) => {
+          adaugaSegment(seg);
+          x.fi?.principalSegment(seg);
+          x.fi?.principalDeschis(x.asamblor?.deschis() ?? null);
+        },
         traducereActualizata: (seg) => {
           x.traduceriDeTrimis.set(seg.n, seg.trad ?? "");
           setSegmente([...x.segmente]);
+          x.fi?.principalTraducere(seg);
         },
         sursa: (a, b) => x.niveluri.sursa(a, b),
         subiect: () => x.subiectCurent,
@@ -317,20 +347,43 @@ export default function Sedinta(p: Props) {
         },
         onToken: (t) => {
           asamblor.token(t);
-          setDeschis(asamblor.deschis());
+          const d = asamblor.deschis();
+          setDeschis(d);
+          x.fi?.principalDeschis(d);
         },
         onTraducere: (text, limbaSursa) => {
           asamblor.traducere(text, limbaSursa);
-          setDeschis(asamblor.deschis());
+          const d = asamblor.deschis();
+          setDeschis(d);
+          x.fi?.principalDeschis(d);
         },
-        onProvizoriu: (text, cod) => setProvizoriu({ text, cod }),
+        onProvizoriu: (text, cod) => {
+          setProvizoriu({ text, cod });
+          x.fi?.principalProvizoriu(text);
+        },
         onStare: (stare, mesaj) => setStareFlux({ stare, mesaj }),
       });
       x.flux = flux;
+      // invitații: câte un flux pentru fiecare limbă cerută, în afară de cea a gazdei
+      await x.fi?.opreste();
+      const fi = new FireInvitati({
+        sid,
+        timp: () => x.ceasAudio,
+        hints: () => [x.limbaVorbita, ...LIMBI.filter((l) => l !== x.limbaVorbita)],
+        cheie: (l) => api.soniox(sid, l),
+        bilet: () => api.biletGazda(sid).then((b) => b.bilet),
+        onInvitati: (lista) =>
+          setInvitati((vechi) => lista.map((i) => ({ ...i, are_acces: vechi.find((v) => v.email === i.email)?.are_acces }))),
+        onFluxuri: setFluxuriInvitati,
+      });
+      fi.limbaPrincipala(x.tinta);
+      fi.seteazaActiv(x.areInvitati);
+      x.fi = fi;
       captura.onPcm = (pcm) => {
         const ms = x.ceasAudio;
         x.ceasAudio += 100;
         flux.trimite(pcm, ms);
+        x.fi?.pcm(pcm, ms);
       };
       captura.onNivel = (a, b) => {
         x.niveluri.adauga(x.ceasAudio, a, b);
@@ -391,7 +444,9 @@ export default function Sedinta(p: Props) {
       const a = r.current.asamblor;
       if (a) {
         a.verificaLiniste();
-        setDeschis(a.deschis());
+        const d = a.deschis();
+        setDeschis(d);
+        r.current.fi?.principalDeschis(d);
       }
     }, 1000);
     const t2 = setInterval(() => void sincronizeaza(), SINCRONIZARE_MS);
@@ -467,7 +522,10 @@ export default function Sedinta(p: Props) {
       if (l === limba) return;
       setLimba(l);
       eveniment("limba", { limba: l });
-      void r.current.flux?.schimba({ language_hints: [l, ...LIMBI.filter((x) => x !== l)] });
+      const hints = [l, ...LIMBI.filter((x) => x !== l)];
+      r.current.limbaVorbita = l;
+      void r.current.flux?.schimba({ language_hints: hints });
+      r.current.fi?.limbaVorbita(hints);
     },
     [limba, eveniment]
   );
@@ -478,6 +536,8 @@ export default function Sedinta(p: Props) {
       r.current.tinta = t;
       eveniment("setari", { setari: { traducere: t } });
       void r.current.flux?.schimba({ translation: t ? { type: "one_way", target_language: t } : undefined });
+      // invitații rămân pe limba lor: limba veche trece pe un flux separat, dacă o citește cineva
+      r.current.fi?.limbaPrincipala(t);
     },
     [eveniment]
   );
@@ -489,6 +549,7 @@ export default function Sedinta(p: Props) {
       if (x.rotire) clearTimeout(x.rotire);
       x.captura.pauza(true);
       x.flux?.pauza(true);
+      x.fi?.pauza(true);
       x.asamblor?.inchide();
       await x.captura.opresteInregistrarea();
       setPauza(true);
@@ -497,6 +558,7 @@ export default function Sedinta(p: Props) {
       x.ceasAudio = timp();
       x.captura.pauza(false);
       x.flux?.pauza(false);
+      x.fi?.pauza(false);
       pornesteRulare();
       setPauza(false);
       eveniment("reluare");
@@ -525,6 +587,7 @@ export default function Sedinta(p: Props) {
       setIncheiere("Opresc înregistrarea…");
       x.asamblor?.inchide();
       await x.flux?.opreste();
+      await x.fi?.opreste();
       x.asamblor?.inchide();
       await x.captura?.opreste();
       setIncheiere("Termin de încărcat înregistrarea…");
@@ -661,6 +724,28 @@ export default function Sedinta(p: Props) {
           <Buton mic tip="tertiar" onClick={marcheaza} titlu="Scurtătură: M">
             📍 Marchează momentul
           </Buton>
+          {p.mod === "live" && (
+            <span className="relative">
+              <Buton
+                mic
+                tip={panouInvitati ? "secundar" : "tertiar"}
+                onClick={() => setPanouInvitati((v) => !v)}
+                titlu="Oameni care văd doar traducerea live, fiecare în limba lui"
+              >
+                👥 Invitați
+                {invitati.length > 0 && ` ${invitati.filter((i) => i.conectat).length}/${invitati.length}`}
+              </Buton>
+              {panouInvitati && (
+                <PanouInvitati
+                  sid={sid}
+                  invitati={invitati}
+                  fluxuri={fluxuriInvitati}
+                  onSchimbat={setInvitati}
+                  onInchide={() => setPanouInvitati(false)}
+                />
+              )}
+            </span>
+          )}
           {p.mod === "live" && areCaptura && (
             <Buton mic tip="tertiar" onClick={() => void comutaPauza()}>
               {pauza ? "▶ Reia" : "⏸ Pauză"}

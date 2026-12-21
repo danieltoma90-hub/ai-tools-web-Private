@@ -31,6 +31,13 @@ const TOOLS = [
     desc: "Prototipul aprobat pe 13.11 (mockup v6), păstrat ca reper; datele sunt exemple. (pre-alpha)",
   },
   {
+    href: "/traducere-live",
+    tool: "traducere-live",
+    icon: "🌐",
+    title: "Traducere live",
+    desc: "Traducerea ședinței la care ai fost invitat, în limba ta (TR/EN/RO). Doar traducerea, fără asistent și fără minută.",
+  },
+  {
     href: "/mockup",
     tool: "mockup",
     icon: "🎨",
@@ -67,6 +74,7 @@ const TOOL_ICONS: Record<string, string> = {
   "scop-core": "📄",
   training: "🎓",
   "asistent-minuta": "🎙️",
+  "traducere-live": "🌐",
 };
 
 function formatDate(iso: string) {

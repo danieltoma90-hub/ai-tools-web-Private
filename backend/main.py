@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from auth import get_supabase
 from routers import (
     minuta, mockup, scenarii, documents, uploads, diagnostics, training, istorie, scop_core, grupuri,
-    asistent_minuta,
+    asistent_minuta, traducere_live,
 )
 
 load_dotenv()
@@ -32,6 +32,7 @@ app.include_router(istorie.router, prefix="/api")
 app.include_router(scop_core.router, prefix="/api")
 app.include_router(grupuri.router, prefix="/api")
 app.include_router(asistent_minuta.router, prefix="/api")
+app.include_router(traducere_live.router, prefix="/api")
 
 
 @app.api_route("/health", methods=["GET", "HEAD"])

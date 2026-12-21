@@ -188,6 +188,36 @@ export type Sesiune = {
   vorbitori_lista: Vorbitor[];
   cost_public: Cost;
   final_date?: Final | null;
+  /** Invitații: văd doar traducerea live, fiecare în limba lui. */
+  invitati?: { email: string; adaugat: string }[];
+};
+
+/** Un invitat, cum îl vede gazda: conectat acum și în ce limbă citește. */
+export type Invitat = { email: string; conectat: boolean; limba: string; are_acces?: boolean };
+export type ListaInvitati = { invitati: Invitat[]; link: string };
+
+/** O frază din firul unei limbi, cum o văd invitații: originalul, traducerea și limba vorbirii. */
+export type LinieFir = { k: number; text: string; trad: string; limba: string; ms: number };
+export type DeschisFir = { text: string; trad: string; limba: string };
+
+export type RaspunsFirInvitat = {
+  stare: "live" | "pauza" | "incheiata" | "asteptare";
+  gazda_activa: boolean;
+  /** Gazda a deschis deja fluxul pentru limba asta. */
+  pornita: boolean;
+  limba: string;
+  linii: LinieFir[];
+  deschis: DeschisFir | null;
+  ver: number;
+  titlu: string;
+};
+
+export type RaspunsFirGazda = {
+  cerute: string[];
+  invitati: Invitat[];
+  stare: string;
+  /** Unde a rămas numerotarea fiecărei limbi pe server (după o reîncărcare a paginii gazdei). */
+  max_k: Record<string, number>;
 };
 
 export type SugestieSubiect = {

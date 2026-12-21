@@ -6,9 +6,9 @@ inclusiv cele adăugate ulterior). Configurația stă în Supabase Storage (buck
 fișierul „grupuri.json”) — fără tabele noi în baza de date — și se modifică din pagina Grupuri,
 doar de administratori.
 
-La prima pornire (fișierul lipsește) se creează două grupuri: „Echipa ERP” (toate modulele), cu toți
-utilizatorii activi la acel moment, și „TotalSoft” (doar Minută), grupul implicit pentru utilizatorii
-noi. Configurația se reconstruiește DOAR când fișierul lipsește cu adevărat (404) — o eroare
+La prima pornire (fișierul lipsește) se creează trei grupuri: „Echipa ERP” (toate modulele), cu toți
+utilizatorii activi la acel moment, „TotalSoft” (doar Minută), grupul implicit pentru utilizatorii
+noi, și „Invitați” (doar Traducere live), pentru oamenii invitați la o ședință. Configurația se reconstruiește DOAR când fișierul lipsește cu adevărat (404) — o eroare
 temporară de Storage nu are voie să suprascrie ce a setat administratorul.
 
 Administratorii (variabila ADMIN_EMAILS, implicit daniel.toma@totalsoft.ro) au acces la tot și
@@ -36,6 +36,8 @@ MODULE: dict[str, str] = {
     "scop-core": "Scop CORE",
     "training": "Training",
     "asistent-minuta": "Asistent Minută",
+    # invitații unei ședințe live văd doar traducerea (fără asistent, fără minută)
+    "traducere-live": "Traducere live",
 }
 # Modulele în probă (pre-alpha / alpha): le văd doar administratorii, chiar dacă grupul are „*”.
 # Se deschid fără deploy, din Render → Environment: MODULE_PENTRU_TOTI=asistent-minuta.
@@ -51,9 +53,11 @@ def doar_admin() -> set[str]:
 # folderul din Storage → modulul de care ține (contextele de proiect țin de Minută)
 TOOL_MODUL: dict[str, str] = {**{m: m for m in MODULE}, "context": "minuta"}
 
-ERP, TOTALSOFT = "echipa-erp", "totalsoft"
+ERP, TOTALSOFT, INVITATI = "echipa-erp", "totalsoft", "invitati"
 CONFIG_BUCKET, CONFIG_PATH = "config", "grupuri.json"
 CACHE_TTL_S = 30
+# Oamenii invitați la o ședință (de exemplu de la client): văd doar traducerea live.
+GRUP_INVITATI = {"id": INVITATI, "nume": "Invitați", "module": ["traducere-live"]}
 
 
 def config_implicita(membri: dict[str, str] | None = None) -> dict:
@@ -62,9 +66,11 @@ def config_implicita(membri: dict[str, str] | None = None) -> dict:
         "grupuri": [
             {"id": ERP, "nume": "Echipa ERP", "module": ["*"]},
             {"id": TOTALSOFT, "nume": "TotalSoft", "module": ["minuta"]},
+            {**GRUP_INVITATI, "module": list(GRUP_INVITATI["module"])},
         ],
         "grup_implicit": TOTALSOFT,
         "membri": dict(membri or {}),
+        "adaugate": [INVITATI],
     }
 
 
@@ -223,6 +229,14 @@ def salveaza_config(cfg: dict) -> dict:
 def valideaza(cfg: dict) -> dict:
     if not isinstance(cfg, dict) or not isinstance(cfg.get("grupuri"), list) or not cfg["grupuri"]:
         raise ValueError("Configurația grupurilor nu are niciun grup")
+    # Grupul „Invitați” apare o singură dată și în configurațiile de dinaintea lui. Dacă
+    # administratorul îl șterge, nu mai revine: „adaugate” ține minte că a fost pus o dată.
+    adaugate = [str(x) for x in cfg.get("adaugate") or []]
+    if INVITATI not in adaugate:
+        if all(g.get("id") != INVITATI for g in cfg["grupuri"]):
+            cfg["grupuri"].append({**GRUP_INVITATI, "module": list(GRUP_INVITATI["module"])})
+        adaugate.append(INVITATI)
+    cfg["adaugate"] = adaugate
     ids = [g.get("id") for g in cfg["grupuri"]]
     if len(set(ids)) != len(ids) or not all(ids):
         raise ValueError("Grupurile trebuie să aibă identificatori unici")

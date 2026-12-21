@@ -24,6 +24,7 @@ import acces
 import claude
 import jobs
 from asistent import ai, context_db, depozit, final as fin, manuale, soniox
+from asistent import invitati as inv
 from asistent import minuta as gen_minuta
 from asistent import sesiune as ses
 from asistent import transcriere as tr
@@ -354,12 +355,19 @@ async def porneste(sid: str, req: PornireIn, user=Depends(cere)):
 
 
 @router.post("/sesiuni/{sid}/soniox")
-async def cheie_soniox(sid: str, user=Depends(cere)):
+async def cheie_soniox(sid: str, traducere: str = "", user=Depends(cere)):
+    """Cheia unui flux live. Fără `traducere`: fluxul gazdei, în limba aleasă de ea. Cu `traducere`:
+    un flux pentru invitații care citesc în limba aceea (o cheie pe flux: Soniox o folosește o dată)."""
     s = await _ses(user, sid)
     if s["stare"] != "live":
         raise HTTPException(status_code=409, detail="Ședința nu e pornită.")
+    if traducere and traducere not in inv.LIMBI:
+        raise HTTPException(status_code=422, detail="Traducerea poate fi în tr, en sau ro.")
+    config = fin.config_soniox(s, cu_traducere=True, live=True)
+    if traducere:
+        config["translation"] = {"type": "one_way", "target_language": traducere}
     try:
-        return {**await soniox.cheie_temporara(), "config": fin.config_soniox(s, cu_traducere=True, live=True)}
+        return {**await soniox.cheie_temporara(), "config": config}
     except soniox.SonioxNeconfigurat as e:
         raise HTTPException(status_code=503, detail=str(e))
     except soniox.EroareSoniox as e:
@@ -420,9 +428,10 @@ async def live(sid: str, lot: LotLive, user=Depends(cere)):
     ses.adauga_segmente(s, lot.segmente)
     ses.aplica_evenimente(s, lot.evenimente)
     s["durata_ms"] = max(s.get("durata_ms", 0), int(lot.timp_ms or 0))
-    for cheie, camp in (("live", "soniox_live_s"), ("traducere", "soniox_traducere_s")):
+    for cheie, camp in (("live", "soniox_live_s"), ("traducere", "soniox_traducere_s"),
+                        ("invitati", "soniox_invitati_s")):
         try:
-            s["cost"][camp] = max(s["cost"][camp], float(lot.soniox_s.get(cheie) or 0))
+            s["cost"][camp] = max(s["cost"].get(camp, 0.0), float(lot.soniox_s.get(cheie) or 0))
         except (TypeError, ValueError):
             pass
     motiv = ai.scanare_datorata(s, int(lot.timp_ms or 0))
@@ -431,6 +440,54 @@ async def live(sid: str, lot: LotLive, user=Depends(cere)):
         ses.runtime(s)["scan"] = ai.porneste_in_fundal(ai.scaneaza(s, motiv, bloc))
     await ses.salveaza(s)
     return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"]}
+
+
+# ── invitații: văd doar traducerea live (pagina lor e în routers/traducere_live.py) ──
+
+class InvitatIn(BaseModel):
+    email: str
+
+
+async def _lista_invitati(s: dict) -> dict:
+    stari = inv.stare_invitati(s)
+    # grupul fiecăruia vine din configurația grupurilor (cache 30 s, uneori citită din Storage)
+    acces_ok = await asyncio.to_thread(
+        lambda: {i["email"]: acces.are_acces(i["email"], "traducere-live") for i in stari})
+    return {"invitati": [{**i, "are_acces": acces_ok[i["email"]]} for i in stari],
+            "link": f"/traducere-live?s={s['id']}"}
+
+
+@router.get("/sesiuni/{sid}/invitati")
+async def invitatii(sid: str, user=Depends(cere)):
+    return await _lista_invitati(await _ses(user, sid))
+
+
+@router.post("/sesiuni/{sid}/invitati")
+async def invita(sid: str, req: InvitatIn, user=Depends(cere)):
+    s = await _ses(user, sid)
+    try:
+        inv.adauga(s, req.email)
+    except inv.EroareInvitat as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    ses.schimbat(s)
+    await ses.salveaza(s, fortat=True)
+    return await _lista_invitati(s)
+
+
+@router.delete("/sesiuni/{sid}/invitati/{email}")
+async def scoate_invitat(sid: str, email: str, user=Depends(cere)):
+    s = await _ses(user, sid)
+    inv.scoate(s, email)
+    ses.schimbat(s)
+    await ses.salveaza(s, fortat=True)
+    return await _lista_invitati(s)
+
+
+@router.post("/sesiuni/{sid}/invitati/bilet")
+async def bilet_gazda(sid: str, user=Depends(cere)):
+    """Biletul cu care laptopul gazdei trimite frazele invitaților direct la backend."""
+    s = await _ses(user, sid)
+    return {"bilet": inv.bilet(sid, s["email"], "gazda")}
 
 
 class IntrebareIn(BaseModel):
@@ -478,6 +535,7 @@ async def incheie(sid: str, background: BackgroundTasks, user=Depends(cere)):
         import consum
         consum.inregistreaza(MODUL, s["email"], _consum_live(s), True)
     s["stare"] = "procesare"
+    inv.incheie(sid)  # invitații nu mai văd nimic din ședință
     ses.schimbat(s)
     await ses.salveaza(s, fortat=True)
 
