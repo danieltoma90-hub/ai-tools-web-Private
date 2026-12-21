@@ -206,7 +206,8 @@ export default function GrupuriPage() {
         <h1 className="text-xl font-bold text-[#18257f]">👥 Utilizatori și grupuri</h1>
         <p className="text-sm text-slate-600 mt-1">
           Fiecare utilizator face parte dintr-un grup, iar grupul dă accesul la module. Utilizatorii fără grup ales
-          (de exemplu, cei invitați de acum încolo) intră în grupul implicit. Administratorii au acces la tot.
+          (de exemplu, cei invitați de acum încolo) intră în grupul implicit, iar cei din afara @totalsoft.ro în
+          „Invitați”, unde văd doar traducerea live. Administratorii au acces la tot.
           Un cont dezactivat nu se mai poate autentifica, dar documentele lui rămân.
         </p>
       </div>
@@ -311,7 +312,7 @@ export default function GrupuriPage() {
                           {cfg.grupuri.map((g) => (
                             <option key={g.id} value={g.id}>
                               {g.nume}
-                              {!u.explicit && g.id === cfg.grup_implicit ? " (implicit)" : ""}
+                              {!u.explicit && g.id === u.grup ? " (implicit)" : ""}
                             </option>
                           ))}
                         </select>

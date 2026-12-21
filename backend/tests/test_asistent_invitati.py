@@ -4,6 +4,9 @@
 Gazda îi adaugă după email. Laptopul ei trimite, pe fiecare limbă cerută, frazele traduse; invitații
 le citesc cu un bilet semnat, direct de la backend (fără proxy-ul Vercel). Ce alege unul nu schimbă
 ce vede altul. Storage, Soniox și Claude sunt simulați; nimic nu pleacă în rețea."""
+from types import SimpleNamespace
+from unittest.mock import patch
+
 import pytest
 
 import acces
@@ -123,6 +126,32 @@ def test_grupul_invitati_sters_de_administrator_nu_revine():
     cfg = acces.valideaza(acces.config_implicita())
     cfg["grupuri"] = [g for g in cfg["grupuri"] if g["id"] != "invitati"]
     assert all(g["id"] != "invitati" for g in acces.valideaza(cfg)["grupuri"])
+
+
+def test_contul_din_afara_firmei_fara_grup_vede_doar_traducerea():
+    """Conturile din afara @totalsoft.ro nu se fac prin /invite, ci de mână, pentru invitați. Până le pune
+    adminul într-un grup nu primesc grupul implicit (Minută, cu documentele colegilor), ci „Invitați”."""
+    cfg = acces.valideaza(acces.config_implicita())
+    assert acces.grup_al("client@firma.com.tr", cfg)["id"] == acces.INVITATI
+    assert acces.module_permise("Client@Firma.com.tr", cfg) == ["traducere-live"]
+    # colegii fără grup rămân în grupul implicit, iar un cont extern pus de admin într-un grup rămâne acolo
+    assert acces.grup_al("coleg@totalsoft.ro", cfg)["id"] == acces.TOTALSOFT
+    cfg["membri"]["client@firma.com.tr"] = acces.ERP
+    assert acces.grup_al("client@firma.com.tr", cfg)["id"] == acces.ERP
+
+
+async def test_pagina_utilizatori_arata_grupul_in_care_e_de_fapt_contul(client, monkeypatch):
+    cfg = acces.valideaza(acces.config_implicita())
+    monkeypatch.setattr(acces, "incarca_config", lambda fortat=False, strict=False: cfg)
+    monkeypatch.delenv("ADMIN_EMAILS", raising=False)
+    ca(GAZDA)
+    useri = [SimpleNamespace(id="u1", email="client@firma.com.tr", last_sign_in_at=None, banned_until=None),
+             SimpleNamespace(id="u2", email="coleg@totalsoft.ro", last_sign_in_at=None, banned_until=None)]
+    with patch("acces.utilizatori_supabase", return_value=useri):
+        r = await client.get("/api/acces/config")
+    assert r.status_code == 200, r.text
+    grup = {u["email"]: (u["grup"], u["explicit"]) for u in r.json()["utilizatori"]}
+    assert grup == {"client@firma.com.tr": (acces.INVITATI, False), "coleg@totalsoft.ro": (acces.TOTALSOFT, False)}
 
 
 async def test_invitatul_nu_are_acces_la_asistent(client, depozit_memorie, monkeypatch):

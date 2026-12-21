@@ -252,9 +252,26 @@ def valideaza(cfg: dict) -> dict:
     return cfg
 
 
+# aceeași regulă ca pagina /invite (frontend/app/actions/invite.ts): doar adresele firmei se invită de acolo
+DOMENIU_FIRMA = "@totalsoft.ro"
+
+
+def grup_id_al(email: str, cfg: dict | None = None) -> str:
+    """Grupul în care e de fapt contul: cel pus de administrator, altfel cel implicit. Un cont din afara
+    firmei nu se face prin /invite, ci de mână, pentru invitați: fără grup pus de administrator intră în
+    „Invitați” (dacă grupul există), nu în grupul implicit, care vede documentele colegilor."""
+    cfg = cfg or incarca_config()
+    email = email.strip().lower()
+    if email in cfg["membri"]:
+        return cfg["membri"][email]
+    if not email.endswith(DOMENIU_FIRMA) and any(g["id"] == INVITATI for g in cfg["grupuri"]):
+        return INVITATI
+    return cfg["grup_implicit"]
+
+
 def grup_al(email: str, cfg: dict | None = None) -> dict:
     cfg = cfg or incarca_config()
-    gid = cfg["membri"].get(email.lower(), cfg["grup_implicit"])
+    gid = grup_id_al(email, cfg)
     return next(g for g in cfg["grupuri"] if g["id"] == gid)
 
 

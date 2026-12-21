@@ -96,7 +96,7 @@ def configuratia(user=Depends(acces.cere_admin)):
             "conectat": bool(ultima),
             "dezactivat": e_dezactivat(u),
             "ultima_conectare": str(ultima or ""),
-            "grup": cfg["membri"].get(email, cfg["grup_implicit"]),
+            "grup": acces.grup_id_al(email, cfg),
             "explicit": email in cfg["membri"],
             "admin": email in admini,
             "eu": email == eu,
