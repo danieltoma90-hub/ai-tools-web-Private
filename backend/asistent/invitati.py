@@ -27,6 +27,8 @@ import secrets
 import time
 from datetime import datetime, timezone
 
+from asistent.sesiune import in_sedinta
+
 LIMBI = ("tr", "en", "ro")
 MAX_INVITATI = 20  # conectați în același timp
 MAX_INTRARI = 3 * MAX_INVITATI  # cu tot cu cei plecați de curând
@@ -73,6 +75,12 @@ def incheiata(s: dict) -> bool:
     return s["stare"] in ("procesare", "finala")
 
 
+def in_curs(s: dict) -> bool:
+    """Live sau oprită pentru moment (ciornă): linkul rămâne bun peste o pauză lungă, iar invitații
+    văd între timp că ședința nu transmite."""
+    return in_sedinta(s)
+
+
 # ── linkul ședinței (se salvează cu ea) ─────────────────────────────────────
 
 def amprenta(cod: str) -> str:
@@ -89,8 +97,8 @@ def _goleste_invitatii(sid: str) -> None:
 
 def link_nou(s: dict) -> dict:
     """Deschide linkul sau îl schimbă: cei intrați cu cel vechi ies la citirea următoare."""
-    if s["stare"] != "live":
-        raise EroareInvitat("Linkul se deschide doar cât ședința e live.", 409)
+    if not in_curs(s):
+        raise EroareInvitat("Linkul se deschide doar cât ședința e în curs.", 409)
     s["link"] = {"cod": secrets.token_urlsafe(18), "creat": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     s.pop("invitati", None)  # lista de emailuri a versiunii cu conturi
     _goleste_invitatii(s["id"])
@@ -107,7 +115,7 @@ def verifica_link(s: dict, cod: str) -> None:
     if incheiata(s):
         raise EroareInvitat("Ședința s-a încheiat.", 410)
     link = s.get("link")
-    if s["stare"] != "live" or not link or not hmac.compare_digest(link["cod"].encode(), (cod or "").encode()):
+    if not in_curs(s) or not link or not hmac.compare_digest(link["cod"].encode(), (cod or "").encode()):
         raise EroareInvitat(LINK_NEVALABIL, 403)
 
 

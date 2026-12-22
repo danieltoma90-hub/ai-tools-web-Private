@@ -134,7 +134,11 @@ export type Final = {
   coduri_noi: string[];
 };
 
-export type StareSesiune = "pregatire" | "transcrisa" | "live" | "procesare" | "finala";
+/** „ciorna”: ședința oprită pentru moment (o pauză lungă), de unde se continuă sau se finalizează. */
+export type StareSesiune = "pregatire" | "transcrisa" | "live" | "ciorna" | "procesare" | "finala";
+
+/** Răspunsul trecerilor ciornă ↔ live. */
+export type StareScurta = { stare: StareSesiune; durata_ms: number; ver: number };
 
 export type Comparatie = {
   rezumat: string;
@@ -187,6 +191,8 @@ export type Sesiune = {
   segmente: Segment[];
   vorbitori_lista: Vorbitor[];
   cost_public: Cost;
+  /** Secundele Soniox de până acum: fluxurile pornite după o reîncărcare sau o ciornă numără în continuare. */
+  cost?: { soniox_live_s?: number; soniox_traducere_s?: number; soniox_invitati_s?: number };
   final_date?: Final | null;
   /** Linkul invitaților (văd doar traducerea live, fiecare în limba lui), cât ședința e live. */
   link?: LinkInvitati | null;

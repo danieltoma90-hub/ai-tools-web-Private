@@ -499,3 +499,37 @@ async def test_costul_include_fluxurile_invitatilor(client, depozit_memorie):
         "timp_ms": 3_600_000, "soniox_s": {"live": 3600, "traducere": 3600, "invitati": 7200}})
     # fluxul principal 0,18 $ + două ore de fluxuri ale invitaților, tot cu traducere: 0,36 $
     assert ses.cost_soniox(ses._sesiuni[sid]) == pytest.approx(0.54)
+
+
+async def test_in_ciorna_invitatii_asteapta_iar_linkul_ramane_valabil(client, depozit_memorie, ceas):
+    """Gazda oprește ședința pentru moment (o pauză lungă): invitații văd că ședința nu transmite, iar
+    linkul rămâne bun. Biletul le expiră între timp, așa că pagina lor intră din nou cu linkul; la
+    continuare, textul curge iar, cu numerotarea de unde a rămas."""
+    sid, cod = await _cu_link(client)
+    ayse = await _intra(client, sid, cod, nume="Ayşe")
+    await _citeste(client, sid, ayse["bilet"], "tr")
+    b_gazda = await _bilet_gazda(client, sid)
+    await _trimite(client, sid, b_gazda, {"tr": {"linii": [_linie(1, "a", "A")], "deschis": None}})
+    ca(GAZDA)
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 60000})).status_code == 200
+    r = (await _citeste(client, sid, ayse["bilet"], "tr")).json()
+    assert r["stare"] == "asteptare" and r["pornita"] is False
+    raspuns = await _trimite(client, sid, b_gazda, {"tr": {"linii": [], "deschis": None}})
+    assert raspuns["cerute"] == [] and raspuns["stare"] == "ciorna"  # laptopul gazdei nu ține fluxuri deschise
+    ceas[0] += inv.BILET_S + 1  # o pauză de peste 10 minute
+    assert (await _citeste(client, sid, ayse["bilet"], "tr")).status_code == 401
+    app.dependency_overrides.clear()
+    assert (await client.post(f"{T}/link/{sid}", json={"cod": cod})).status_code == 200
+    ayse = await _intra(client, sid, cod, nume="Ayşe", id_=ayse["id"])
+    ca(GAZDA)
+    assert (await client.post(f"{P}/sesiuni/{sid}/link")).status_code == 200  # și un link nou se poate da în ciornă
+    cod = ses._sesiuni[sid]["link"]["cod"]
+    ayse = await _intra(client, sid, cod, nume="Ayşe")
+    await _citeste(client, sid, ayse["bilet"], "tr")
+    ca(GAZDA)
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua")).status_code == 200
+    b_gazda = await _bilet_gazda(client, sid)
+    raspuns = await _trimite(client, sid, b_gazda, {"tr": {"linii": [_linie(2, "b", "B")], "deschis": None}})
+    assert raspuns["max_k"] == {"tr": 2}
+    r = (await _citeste(client, sid, ayse["bilet"], "tr")).json()
+    assert r["stare"] == "live" and [x["k"] for x in r["linii"]] == [2]

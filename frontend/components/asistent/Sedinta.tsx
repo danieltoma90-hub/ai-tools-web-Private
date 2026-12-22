@@ -48,9 +48,14 @@ type Props = {
   numeUtilizator: string;
   intrebariRapide: string[];
   onIncheiat: (jobId: string) => void;
+  /** Ședința a trecut în ciornă (oprită pentru moment) sau a continuat. */
+  onStare: (stare: "live" | "ciorna") => void;
+  /** Înapoi la lista ședințelor (din ciornă). */
+  onInapoi: () => void;
 };
 
 const SINCRONIZARE_MS = 10_000;
+const SINCRONIZARE_CIORNA_MS = 60_000;
 // 2 ore de Opus la ~32 kbit/s ≈ 29 MB: sub 50 MB pe fișier și sub 300 de minute la Soniox.
 const ROTIRE_MS = 2 * 60 * 60 * 1000;
 
@@ -102,6 +107,10 @@ export default function Sedinta(p: Props) {
   const [toast, setToast] = useState("");
   const [areCaptura, setAreCaptura] = useState(!!p.captura);
   const [reiau, setReiau] = useState(false);
+  /** Ciorna: ședința oprită pentru moment (o pauză lungă), de unde se continuă sau se finalizează. */
+  const [ciorna, setCiorna] = useState(s0.stare === "ciorna");
+  const [opresc, setOpresc] = useState("");
+  const [eroareCiorna, setEroareCiorna] = useState("");
   const [link, setLink] = useState<LinkInvitati | null>(s0.link ?? null);
   const [invitati, setInvitati] = useState<Invitat[]>([]);
   const [fluxuriInvitati, setFluxuriInvitati] = useState<FluxInvitati[]>([]);
@@ -144,8 +153,21 @@ export default function Sedinta(p: Props) {
     limbaVorbita: s0.setari.limba_start as string,
     /** Pauza, ținută aici ca un al doilea clic să vadă starea înainte de randare. */
     inPauza: false,
-    /** Pauza sau reluarea e în curs (pauza așteaptă ca Soniox să încheie fraza). */
+    /** Pauza, reluarea sau oprirea pentru moment e în curs (pauza așteaptă ca Soniox să încheie fraza). */
     comutare: false,
+    /** O pornire în curs (prima, „Reia” sau „Continuă”): oprirea și finalizarea o așteaptă, ca nimic
+     *  să nu pornească după ele. Nu se respinge niciodată. */
+    pornire: null as Promise<void> | null,
+    /** Secundele Soniox ale fluxurilor deja închise (de dinainte de o reîncărcare sau de o ciornă):
+     *  serverul păstrează maximul primit, deci fluxurile noi numără în continuarea lor. */
+    soniox: {
+      live: s0.cost?.soniox_live_s ?? 0,
+      traducere: s0.cost?.soniox_traducere_s ?? 0,
+      invitati: s0.cost?.soniox_invitati_s ?? 0,
+    },
+    /** Ciorna, pentru sincronizarea periodică (care rulează în afara randării). */
+    ciorna: s0.stare === "ciorna",
+    ultimaSincronizare: 0,
   });
   // reluarea înregistrării la fiecare 2 ore (vezi ROTIRE_MS); funcția e definită mai jos
   const rulareNoua = useRef<() => void>(() => {});
@@ -186,6 +208,7 @@ export default function Sedinta(p: Props) {
     const x = r.current;
     if (x.inZbor) return;
     x.inZbor = true;
+    x.ultimaSincronizare = performance.now();
     const ev = x.evenimente.splice(0);
     // traducerile întârziate ale frazelor pe care serverul le are deja; celelalte pleacă odată cu fraza
     for (const [n, trad] of x.traduceriDeTrimis) {
@@ -202,9 +225,9 @@ export default function Sedinta(p: Props) {
         ver: x.ver,
         timp_ms: Math.round(timp()),
         soniox_s: {
-          live: x.flux?.secundeLive ?? 0,
-          traducere: x.flux?.secundeTraducere ?? 0,
-          invitati: x.fi?.secunde() ?? 0,
+          live: x.soniox.live + (x.flux?.secundeLive ?? 0),
+          traducere: x.soniox.traducere + (x.flux?.secundeTraducere ?? 0),
+          invitati: x.soniox.invitati + (x.fi?.secunde() ?? 0),
         },
       });
       x.ack = raspuns.ack;
@@ -255,6 +278,38 @@ export default function Sedinta(p: Props) {
     },
     [timp, curand]
   );
+
+  /** Ultimele fraze și schimbări, înainte de oprire sau de finalizare (cel mult 4 încercări). */
+  const trimiteTot = useCallback(async () => {
+    const x = r.current;
+    for (let i = 0; i < 4 && (x.segmente.some((s) => s.n > x.ack) || x.evenimente.length || x.traduceriDeTrimis.size); i++) {
+      while (x.inZbor) await new Promise((ok) => setTimeout(ok, 200));
+      await sincronizeaza();
+    }
+  }, [sincronizeaza]);
+
+  /** Fluxurile oprite își lasă secundele în bază: cele pornite după ele numără mai departe. */
+  const lasaFluxurile = useCallback(() => {
+    const x = r.current;
+    x.soniox.live += x.flux?.secundeLive ?? 0;
+    x.soniox.traducere += x.flux?.secundeTraducere ?? 0;
+    x.soniox.invitati += x.fi?.secunde() ?? 0;
+    x.flux = null;
+    x.fi = null;
+  }, []);
+
+  /** Ține minte o pornire în curs, ca oprirea pentru moment și finalizarea s-o aștepte. */
+  const urmareste = useCallback((pornire: Promise<unknown>) => {
+    const x = r.current;
+    const gata = pornire.then(
+      () => {},
+      () => {}
+    );
+    x.pornire = gata;
+    void gata.then(() => {
+      if (x.pornire === gata) x.pornire = null;
+    });
+  }, []);
 
   // ── pornirea motorului (live) sau a redării ──────────────────────────────
   const adaugaSegment = useCallback(
@@ -325,6 +380,10 @@ export default function Sedinta(p: Props) {
       const x = r.current;
       x.captura = captura;
       setAreCaptura(true);
+      // fluxuri rămase de la o pornire eșuată: se închid, cu secundele lor păstrate
+      await x.flux?.opreste();
+      await x.fi?.opreste();
+      lasaFluxurile();
       x.t0 = performance.now();
       x.baza = Math.max(x.baza, ...x.segmente.map((s) => s.end), 0);
       x.ceasAudio = x.baza;
@@ -379,7 +438,6 @@ export default function Sedinta(p: Props) {
       });
       x.flux = flux;
       // invitații: câte un flux pentru fiecare limbă cerută, în afară de cea a gazdei
-      await x.fi?.opreste();
       const fi = new FireInvitati({
         sid,
         timp: () => x.ceasAudio,
@@ -416,14 +474,17 @@ export default function Sedinta(p: Props) {
       if (x.inPauza) void flux.pauza(true);
       pornesteRulare();
     },
-    [sid, limba, adaugaSegment, pornesteRulare]
+    [sid, limba, adaugaSegment, pornesteRulare, lasaFluxurile]
   );
 
   useEffect(() => {
-    // garda e pusă înainte de orice așteptare: React (în dezvoltare) rulează efectul de două ori
-    if (p.mod === "live" && p.captura && !r.current.pornit) {
+    // garda e pusă înainte de orice așteptare: React (în dezvoltare) rulează efectul de două ori.
+    // O ciornă nu pornește nimic singură: sunetul repornește doar la „Continuă ședința”.
+    if (p.mod === "live" && p.captura && s0.stare === "live" && !r.current.pornit) {
       r.current.pornit = true;
-      pornesteMotorul(p.captura).catch((e) => setStareFlux({ stare: "eroare", mesaj: e instanceof Error ? e.message : "Transcrierea nu a pornit" }));
+      const pornire = pornesteMotorul(p.captura);
+      urmareste(pornire);
+      pornire.catch((e) => setStareFlux({ stare: "eroare", mesaj: e instanceof Error ? e.message : "Transcrierea nu a pornit" }));
     }
     // o singură dată, la montare
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -465,7 +526,13 @@ export default function Sedinta(p: Props) {
         r.current.fi?.principalDeschis(d);
       }
     }, 1000);
-    const t2 = setInterval(() => void sincronizeaza(), SINCRONIZARE_MS);
+    const t2 = setInterval(() => {
+      const x = r.current;
+      // în ciornă nu curge nimic: o cerere pe minut ajunge pentru răspunsurile asistentului (schimbările
+      // făcute între timp pleacă oricum imediat, cu `eveniment`)
+      if (x.ciorna && performance.now() - x.ultimaSincronizare < SINCRONIZARE_CIORNA_MS) return;
+      void sincronizeaza();
+    }, SINCRONIZARE_MS);
     return () => {
       clearInterval(t1);
       clearInterval(t2);
@@ -591,38 +658,139 @@ export default function Sedinta(p: Props) {
     }
   }, [eveniment, timp, pornesteRulare]);
 
-  const reiaDupaReincarcare = useCallback(async () => {
+  /** Pornește sunetul pe o captură nouă (după o reîncărcare sau dintr-o ciornă). `inainte` rulează după ce
+   *  browserul a dat sunetul și înaintea fluxurilor (continuarea trece aici ședința înapoi pe live). */
+  const pornesteDinNou = useCallback(
+    async (inainte: () => Promise<void>, mesajEroare: string) => {
+      const x = r.current;
+      // un singur motor pe pagină: un al doilea clic, cât pornește primul, ar deschide încă un flux
+      // spre Soniox, cu rândurile dublate, alt cod pentru același vorbitor și sunet care nu se oprește
+      // la pauză
+      if (x.pornit || x.comutare) return;
+      x.pornit = true;
+      setReiau(true);
+      setEroareCiorna("");
+      const captura = new Captura();
+      const lucrare = (async () => {
+        try {
+          // întâi sunetul: browserul cere partajarea ecranului doar imediat după clic
+          const rez = await captura.porneste(s0.setari.surse);
+          setSurseActive(rez);
+          setAvertizari(rez.avertizari);
+          await inainte();
+          await pornesteMotorul(captura);
+        } catch (e) {
+          await x.flux?.opreste();
+          await x.fi?.opreste();
+          await captura.opreste();
+          lasaFluxurile();
+          x.captura = null;
+          x.pornit = false;
+          setAreCaptura(false);
+          setStareFlux({ stare: "eroare", mesaj: e instanceof Error ? e.message : mesajEroare });
+        } finally {
+          setReiau(false);
+        }
+      })();
+      urmareste(lucrare);
+      await lucrare;
+    },
+    [s0.setari.surse, pornesteMotorul, lasaFluxurile, urmareste]
+  );
+
+  const reiaDupaReincarcare = useCallback(() => pornesteDinNou(async () => {}, "Nu s-a putut relua"), [pornesteDinNou]);
+
+  /** Ciorna: la o pauză lungă se oprește tot (sunetul, partajarea ecranului, fluxurile Soniox, ale
+   *  invitaților și înregistrarea), iar ședința rămâne la „În ședință”, de unde se continuă. */
+  const opresteMomentan = useCallback(async () => {
     const x = r.current;
-    // un singur motor pe pagină: un al doilea clic, cât pornește primul, ar deschide încă un flux
-    // spre Soniox, cu rândurile dublate, alt cod pentru același vorbitor și sunet care nu se oprește
-    // la pauză
-    if (x.pornit) return;
-    x.pornit = true;
-    setReiau(true);
-    const captura = new Captura();
+    if (x.comutare || x.ciorna) return;
+    if (
+      !window.confirm(
+        "Oprești ședința pentru moment?\n\nSunetul, partajarea ecranului și transcrierea se opresc, iar ce s-a spus până acum rămâne salvat. " +
+          "Poți închide pagina: ședința rămâne în listă ca ciornă și o continui de acolo. Când s-a terminat de tot, apasă „Finalizează ședința”."
+      )
+    )
+      return;
+    x.comutare = true;
+    setEroareCiorna("");
     try {
-      const rez = await captura.porneste(s0.setari.surse);
-      setSurseActive(rez);
-      setAvertizari(rez.avertizari);
-      await pornesteMotorul(captura);
-    } catch (e) {
+      if (x.pornire) {
+        setOpresc("Aștept să pornească înregistrarea, ca s-o opresc…");
+        await x.pornire;
+      }
+      // ceasul ședinței stă pe loc până la continuare: pauza lungă nu intră în durata ședinței
+      x.baza = Math.round(timp());
+      x.t0 = 0;
+      setCeas(x.baza);
+      x.oprit = true;
+      if (x.rotire) clearTimeout(x.rotire);
+      setOpresc("Opresc înregistrarea…");
+      x.asamblor?.inchide();
       await x.flux?.opreste();
       await x.fi?.opreste();
-      await captura.opreste();
+      x.asamblor?.inchide();
+      await x.captura?.opreste();
+      lasaFluxurile();
+      x.captura = null;
+      x.asamblor = null;
       x.pornit = false;
+      x.inPauza = false;
+      x.ceasAudio = x.baza;
+      setPauza(false);
       setAreCaptura(false);
-      setStareFlux({ stare: "eroare", mesaj: e instanceof Error ? e.message : "Nu s-a putut relua" });
+      setDeschis(null);
+      setProvizoriu({ text: "", cod: "" });
+      setNiveluri({ mic: 0, online: 0 });
+      setSurseActive({ microfon: false, online: false, avertizari: [] });
+      setFluxuriInvitati([]);
+      setStareFlux({ stare: "oprit" });
+      setOpresc("Termin de încărcat înregistrarea…");
+      await x.upload;
+      setOpresc("Trimit ultimele fraze…");
+      await trimiteTot();
+      await api.ciorna(sid, x.baza);
+      x.ciorna = true;
+      setCiorna(true);
+      p.onStare("ciorna");
+    } catch (e) {
+      // sunetul e oprit deja; ce n-a ajuns la server pleacă la următoarea încercare
+      setEroareCiorna(e instanceof Error ? e.message : "Serverul nu răspunde");
     } finally {
-      setReiau(false);
+      setOpresc("");
+      x.comutare = false;
     }
-  }, [s0.setari.surse, pornesteMotorul]);
+  }, [sid, timp, lasaFluxurile, trimiteTot, p]);
+
+  const continuaSedinta = useCallback(
+    () =>
+      pornesteDinNou(async () => {
+        const x = r.current;
+        await trimiteTot(); // schimbările din ciornă (traducerea, numele) ajung înaintea fluxului nou
+        await api.continua(sid);
+        x.ciorna = false;
+        setCiorna(false);
+        p.onStare("live");
+      }, "Ședința nu a putut continua"),
+    [pornesteDinNou, trimiteTot, sid, p]
+  );
 
   const incheie = useCallback(async () => {
-    if (!window.confirm("Închei ședința? Înregistrarea se oprește, iar transcrierea finală pornește pe toată înregistrarea.")) return;
+    if (
+      !window.confirm(
+        "Finalizezi ședința?\n\nÎnregistrarea se oprește definitiv, iar transcrierea finală pornește pe toată înregistrarea. " +
+          "Ședința trece la „După ședință” și nu mai poate continua."
+      )
+    )
+      return;
     const x = r.current;
-    x.oprit = true;
-    if (x.rotire) clearTimeout(x.rotire);
     try {
+      if (x.pornire) {
+        setIncheiere("Aștept să pornească înregistrarea, ca s-o opresc…");
+        await x.pornire;
+      }
+      x.oprit = true;
+      if (x.rotire) clearTimeout(x.rotire);
       setIncheiere("Opresc înregistrarea…");
       x.asamblor?.inchide();
       await x.flux?.opreste();
@@ -632,18 +800,15 @@ export default function Sedinta(p: Props) {
       setIncheiere("Termin de încărcat înregistrarea…");
       await x.upload;
       setIncheiere("Trimit ultimele fraze…");
-      for (let i = 0; i < 4 && (x.segmente.some((s) => s.n > x.ack) || x.evenimente.length); i++) {
-        while (x.inZbor) await new Promise((ok) => setTimeout(ok, 200));
-        await sincronizeaza();
-      }
+      await trimiteTot();
       setIncheiere("Pornesc transcrierea finală…");
       const { job_id } = await api.incheie(sid);
       p.onIncheiat(job_id);
     } catch (e) {
       setIncheiere("");
-      setServer(e instanceof Error ? e.message : "Încheierea a eșuat; reîncearcă.");
+      setServer(e instanceof Error ? e.message : "Finalizarea a eșuat; reîncearcă.");
     }
-  }, [sid, sincronizeaza, p]);
+  }, [sid, trimiteTot, p]);
 
   // scurtăturile: 1–9 subiectul, M momentul, L limba propusă
   const propunereLimba = useMemo(() => sugestieLimba(segmente, limba, ceas), [segmente, limba, ceas]);
@@ -710,10 +875,15 @@ export default function Sedinta(p: Props) {
       {/* antetul */}
       <div className="bg-white border border-[#e2e5f0] rounded-xl px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-2">
-          <span className={`w-2.5 h-2.5 rounded-full ${pauza ? "bg-amber-400" : stareFlux.stare === "live" || stareFlux.stare === "redare" ? "bg-red-500 animate-pulse" : "bg-slate-300"}`} />
+          <span
+            className={`w-2.5 h-2.5 rounded-full ${
+              ciorna ? "bg-slate-400" : pauza ? "bg-amber-400" : stareFlux.stare === "live" || stareFlux.stare === "redare" ? "bg-red-500 animate-pulse" : "bg-slate-300"
+            }`}
+          />
           <span className="font-bold tabular-nums text-[#1e3a5f]">{hms(ceas)}</span>
           {p.mod === "reda" && <span className="text-[11px] text-slate-500">redare</span>}
-          {pauza && <span className="text-[11px] font-semibold text-amber-700">în pauză · sunetul nu se mai trimite</span>}
+          {pauza && !ciorna && <span className="text-[11px] font-semibold text-amber-700">în pauză · sunetul nu se mai trimite</span>}
+          {ciorna && <span className="text-[11px] font-semibold text-slate-600">oprită pentru moment · ciornă</span>}
         </div>
         <div className="text-xs text-slate-600 min-w-0">
           <b>{s0.partener.nume}</b> · {s0.subiect || "fără subiect"}
@@ -787,19 +957,60 @@ export default function Sedinta(p: Props) {
               )}
             </span>
           )}
-          {p.mod === "live" && areCaptura && (
-            <Buton mic tip="tertiar" onClick={() => void comutaPauza()}>
+          {p.mod === "live" && areCaptura && !ciorna && (
+            <Buton mic tip="tertiar" onClick={() => void comutaPauza()} disabled={!!opresc || !!incheiere}>
               {pauza ? "▶ Reia" : "⏸ Pauză"}
             </Buton>
           )}
-          <Buton mic tip="primar" onClick={() => void incheie()} disabled={!!incheiere}>
-            ⏹ Încheie ședința
+          {p.mod === "live" && !ciorna && (
+            <Buton
+              mic
+              tip="tertiar"
+              onClick={() => void opresteMomentan()}
+              disabled={!!opresc || !!incheiere || reiau}
+              titlu="Pentru o pauză lungă: se opresc sunetul, partajarea ecranului și transcrierea. Ședința rămâne ciornă și o continui mai târziu, chiar după ce închizi pagina."
+            >
+              ⏹ Oprește pentru moment
+            </Buton>
+          )}
+          {ciorna && (
+            <Buton mic tip="secundar" onClick={() => void continuaSedinta()} disabled={reiau || !!incheiere}>
+              {reiau ? "Pornesc…" : "▶ Continuă ședința"}
+            </Buton>
+          )}
+          <Buton
+            mic
+            tip="primar"
+            onClick={() => void incheie()}
+            disabled={!!incheiere || !!opresc || reiau}
+            titlu="Ședința s-a terminat de tot: trece la „După ședință”, cu transcrierea finală și minuta."
+          >
+            ✅ Finalizează ședința
           </Buton>
         </div>
       </div>
 
-      {incheiere && <Mesaj>{incheiere}</Mesaj>}
-      {p.mod === "live" && !areCaptura && !incheiere && (
+      {(incheiere || opresc) && <Mesaj>{incheiere || opresc}</Mesaj>}
+      {eroareCiorna && (
+        <Mesaj ton="eroare">
+          Oprirea pentru moment nu s-a salvat pe server ({eroareCiorna}). Sunetul e oprit; apasă din nou „Oprește pentru moment”.
+        </Mesaj>
+      )}
+      {ciorna && !incheiere && (
+        <Mesaj ton="atentie">
+          <b>Ședința e oprită pentru moment (ciornă).</b> Sunetul, partajarea ecranului și transcrierea sunt oprite, iar ce s-a spus
+          până acum e salvat. Poți închide pagina: ședința rămâne în listă și o continui de acolo. Când s-a terminat de tot, apasă
+          „Finalizează ședința”.{" "}
+          <button type="button" className="underline font-semibold disabled:no-underline disabled:opacity-70" disabled={reiau} onClick={() => void continuaSedinta()}>
+            {reiau ? "Pornesc înregistrarea…" : "▶ Continuă ședința"}
+          </button>
+          {" · "}
+          <button type="button" className="underline" disabled={reiau} onClick={p.onInapoi}>
+            ← Lista ședințelor
+          </button>
+        </Mesaj>
+      )}
+      {p.mod === "live" && !areCaptura && !incheiere && !ciorna && !opresc && !eroareCiorna && (
         <Mesaj ton="atentie">
           Ședința e în curs, dar sunetul s-a oprit când s-a reîncărcat pagina. Transcrierea de până acum e salvată.{" "}
           <button type="button" className="underline font-semibold disabled:no-underline disabled:opacity-70" disabled={reiau} onClick={() => void reiaDupaReincarcare()}>
@@ -812,7 +1023,7 @@ export default function Sedinta(p: Props) {
           {stareFlux.stare === "reconectare" ? "Transcrierea se reconectează; sunetul se păstrează între timp." : stareFlux.mesaj}
         </Mesaj>
       )}
-      {stareFlux.stare === "oprit" && stareFlux.mesaj && <Mesaj ton="ok">{stareFlux.mesaj} Apasă „Încheie ședința” pentru minută.</Mesaj>}
+      {stareFlux.stare === "oprit" && stareFlux.mesaj && <Mesaj ton="ok">{stareFlux.mesaj} Apasă „Finalizează ședința” pentru minută.</Mesaj>}
       {server && <Mesaj ton="atentie">Serverul nu răspunde ({server}). Transcrierea continuă; frazele se trimit când revine.</Mesaj>}
       {avertizari.map((a, i) => (
         <Mesaj key={i} ton="atentie">

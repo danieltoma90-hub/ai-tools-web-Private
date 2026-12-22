@@ -160,14 +160,16 @@ function Start({ stare, onSesiune, onDeschide, onReincarcaStare }: Props) {
                   <td>{s.partener.nume}</td>
                   <td className="max-w-[260px] truncate">{s.subiect || "—"}</td>
                   <td>
-                    <Eticheta ton={s.stare === "finala" ? "verde" : s.stare === "live" ? "galben" : "gri"}>{NUME_STARE[s.stare] ?? s.stare}</Eticheta>
+                    <Eticheta ton={s.stare === "finala" ? "verde" : s.stare === "live" ? "galben" : s.stare === "ciorna" ? "albastru" : "gri"}>
+                      {NUME_STARE[s.stare] ?? s.stare}
+                    </Eticheta>
                     {s.sursa !== "live" && <span className="ml-1 text-slate-400">{s.sursa === "vtt" ? "VTT" : "fișier"}</span>}
                   </td>
                   <td className="tabular-nums">{hms(s.durata_ms)}</td>
                   <td className="tabular-nums">{dolari(s.cost_usd)}</td>
                   <td className="text-right">
                     <Buton mic tip="tertiar" onClick={() => onDeschide(s.id)}>
-                      {s.stare === "live" ? "Reia" : "Deschide"}
+                      {s.stare === "live" ? "Reia" : s.stare === "ciorna" ? "Continuă" : "Deschide"}
                     </Buton>
                   </td>
                 </tr>
@@ -184,6 +186,7 @@ const NUME_STARE: Record<string, string> = {
   pregatire: "în pregătire",
   transcrisa: "transcrisă",
   live: "în curs",
+  ciorna: "ciornă · oprită pentru moment",
   procesare: "se încheie",
   finala: "încheiată",
 };

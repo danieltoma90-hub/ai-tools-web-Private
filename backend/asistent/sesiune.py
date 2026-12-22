@@ -451,6 +451,32 @@ def _eveniment_transcriere(s: dict, text: str, ms: int) -> None:
     s["evenimente"].append({"ms": ms, "dupa_n": ack(s), "text": text})
 
 
+# ── ciorna: ședința oprită pentru moment ────────────────────────────────────
+
+IN_SEDINTA = ("live", "ciorna")
+
+
+def in_sedinta(s: dict) -> bool:
+    """Ședința e încă la pasul „În ședință”: în curs sau oprită pentru moment (ciornă)."""
+    return s["stare"] in IN_SEDINTA
+
+
+def opreste_pentru_moment(s: dict, timp_ms: int) -> None:
+    """La o pauză lungă: sunetul, fluxurile Soniox și înregistrarea se opresc pe laptopul gazdei, iar
+    ședința rămâne ciornă, de unde se continuă mai târziu. Ceasul ședinței stă pe loc între timp."""
+    s["durata_ms"] = max(s.get("durata_ms", 0), int(timp_ms or 0))
+    s["stare"] = "ciorna"
+    _eveniment_transcriere(s, f"— Oprire pentru moment la {tr.hms(s['durata_ms'])} —", s["durata_ms"])
+    schimbat(s)
+
+
+def continua(s: dict) -> None:
+    """Ciorna devine iar ședință live, cu ceasul de unde a rămas."""
+    s["stare"] = "live"
+    _eveniment_transcriere(s, f"— Continuare după oprire, de la {tr.hms(s['durata_ms'])} —", s["durata_ms"])
+    schimbat(s)
+
+
 def treci_la_subiect(s: dict, sid_subiect: str, ms: int, schimbare: bool = True) -> bool:
     """Subiectul curent din agendă. `schimbare=False` pentru primul subiect, setat la pornire:
     acela nu e o trecere în discuție și nu grăbește scanarea."""
@@ -501,8 +527,8 @@ def _aplica(s: dict, ev: dict) -> None:
                 continue
             tid = str(t.get("id") or f"n{_id()}")
             baza = vechi.get(tid, {"id": tid, "stare": "nou", "motiv": "",
-                                   "adaugat_in_sedinta": s["stare"] == "live"})
-            if baza.get("titlu") and baza["titlu"] != t["titlu"].strip() and s["stare"] == "live":
+                                   "adaugat_in_sedinta": in_sedinta(s)})
+            if baza.get("titlu") and baza["titlu"] != t["titlu"].strip() and in_sedinta(s):
                 _eveniment_transcriere(s, f"— Subiectul „{baza['titlu']}” se numește acum „{t['titlu'].strip()}” —", ms)
             baza["titlu"] = str(t["titlu"]).strip()[:160]
             noua_agenda.append(baza)

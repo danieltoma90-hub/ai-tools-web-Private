@@ -422,8 +422,10 @@ class LotLive(BaseModel):
 
 @router.post("/sesiuni/{sid}/live")
 async def live(sid: str, lot: LotLive, user=Depends(cere)):
+    """Lotul paginii. În ciornă se primește tot (ce face gazda între timp și ultimele fraze rămase
+    netrimise la oprire); asistentul nu scanează însă nimic cât ședința e oprită."""
     s = await _ses(user, sid)
-    if s["stare"] != "live":
+    if not ses.in_sedinta(s):
         return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"]}
     ses.adauga_segmente(s, lot.segmente)
     ses.aplica_evenimente(s, lot.evenimente)
@@ -440,6 +442,47 @@ async def live(sid: str, lot: LotLive, user=Depends(cere)):
         ses.runtime(s)["scan"] = ai.porneste_in_fundal(ai.scaneaza(s, motiv, bloc))
     await ses.salveaza(s)
     return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"]}
+
+
+# ── ciorna: oprirea pentru moment și continuarea ────────────────────────────
+
+class CiornaIn(BaseModel):
+    timp_ms: int = Field(0, ge=0)
+
+
+def _stare_scurta(s: dict) -> dict:
+    """Răspunsul trecerilor ciornă ↔ live: pagina are deja frazele, deci nu le mai primește o dată."""
+    return {"stare": s["stare"], "durata_ms": s.get("durata_ms", 0), "ver": s["ver"]}
+
+
+@router.post("/sesiuni/{sid}/ciorna")
+async def opreste_pentru_moment(sid: str, req: CiornaIn, user=Depends(cere)):
+    """Ședința oprită pentru moment (o pauză lungă): pagina a oprit deja sunetul, fluxurile Soniox și
+    înregistrarea și a trimis ultimele fraze. Rămâne la „În ședință”, de unde se continuă sau se
+    finalizează; se scrie pe loc, ca pagina să poată fi închisă."""
+    s = await _ses(user, sid)
+    if s["stare"] == "ciorna":
+        return _stare_scurta(s)
+    if s["stare"] != "live":
+        raise HTTPException(status_code=409, detail="Doar o ședință în curs se poate opri pentru moment.")
+    ses.opreste_pentru_moment(s, req.timp_ms)
+    await ses.salveaza(s, fortat=True)
+    await asyncio.to_thread(ses.actualizeaza_index, s)
+    return _stare_scurta(s)
+
+
+@router.post("/sesiuni/{sid}/continua")
+async def continua(sid: str, user=Depends(cere)):
+    """Ciorna devine iar ședință live; pagina pornește apoi sunetul și fluxurile."""
+    s = await _ses(user, sid)
+    if s["stare"] == "live":
+        return _stare_scurta(s)
+    if s["stare"] != "ciorna":
+        raise HTTPException(status_code=409, detail="Ședința nu e oprită pentru moment.")
+    ses.continua(s)
+    await ses.salveaza(s, fortat=True)
+    await asyncio.to_thread(ses.actualizeaza_index, s)
+    return _stare_scurta(s)
 
 
 # ── invitații: intră cu linkul ședinței, fără cont (drumurile lor sunt în routers/traducere_live.py) ──
@@ -518,7 +561,7 @@ def _consum_live(s: dict) -> claude.Consum:
 @router.post("/sesiuni/{sid}/incheie")
 async def incheie(sid: str, background: BackgroundTasks, user=Depends(cere)):
     s = await _ses(user, sid)
-    if s["stare"] not in ("live", "transcrisa", "finala", "procesare"):
+    if s["stare"] not in ("live", "ciorna", "transcrisa", "finala", "procesare"):
         raise HTTPException(status_code=409, detail="Ședința nu a pornit.")
     rt = ses.runtime(s)
     if rt.get("scan") and not rt["scan"].done():
@@ -526,7 +569,7 @@ async def incheie(sid: str, background: BackgroundTasks, user=Depends(cere)):
             await asyncio.wait_for(asyncio.shield(rt["scan"]), timeout=20)
         except Exception:
             pass
-    if s["stare"] in ("live", "transcrisa"):
+    if s["stare"] in ("live", "ciorna", "transcrisa"):
         import consum
         consum.inregistreaza(MODUL, s["email"], _consum_live(s), True)
     s["stare"] = "procesare"

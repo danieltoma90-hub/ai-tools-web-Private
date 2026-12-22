@@ -100,8 +100,10 @@ export default function AsistentMinutaPage() {
     }
   }
 
-  const etapa = !sesiune || sesiune.stare === "pregatire" || sesiune.stare === "transcrisa" ? 0 : sesiune.stare === "live" ? 1 : 2;
-  const peLat = sesiune?.stare === "live";
+  // ciorna (ședința oprită pentru moment) rămâne la „În ședință”, până la „Finalizează ședința”
+  const inSedinta = sesiune?.stare === "live" || sesiune?.stare === "ciorna";
+  const etapa = !sesiune || sesiune.stare === "pregatire" || sesiune.stare === "transcrisa" ? 0 : inSedinta ? 1 : 2;
+  const peLat = inSedinta;
 
   return (
     <div className={peLat ? "p-3" : "p-6 max-w-5xl"}>
@@ -148,7 +150,7 @@ export default function AsistentMinutaPage() {
         />
       )}
 
-      {!seIncarca && sesiune?.stare === "live" && (
+      {!seIncarca && sesiune && inSedinta && (
         <Sedinta
           key={sesiune.id}
           sesiune={sesiune}
@@ -163,6 +165,16 @@ export default function AsistentMinutaPage() {
             setJobFinal(jobId);
             setCaptura(null);
             setSesiune((s) => (s ? { ...s, stare: "procesare" } : s));
+          }}
+          onStare={(st) => {
+            // captura din pregătire e oprită acum: o redeschidere a ciornei nu o mai folosește
+            if (st === "ciorna") setCaptura(null);
+            setSesiune((s) => (s ? { ...s, stare: st } : s));
+          }}
+          onInapoi={() => {
+            setSesiune(null);
+            setCaptura(null);
+            seteazaAdresa(null);
           }}
         />
       )}

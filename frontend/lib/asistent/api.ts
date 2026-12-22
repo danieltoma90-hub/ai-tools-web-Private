@@ -15,6 +15,7 @@ import type {
   Sesiune,
   Setari,
   StareInvitati,
+  StareScurta,
   StareServicii,
   SubiectAgenda,
 } from "./tipuri";
@@ -138,6 +139,10 @@ export const api = {
   intrebare: (sid: string, text: string, cu_manual: boolean) =>
     cere<{ id: string }>(`/sesiuni/${sid}/intrebare`, json("POST", { text, cu_manual })),
   incheie: (sid: string) => cere<Job>(`/sesiuni/${sid}/incheie`, { method: "POST" }),
+  /** Ședința oprită pentru moment (ciornă), după ce pagina a oprit sunetul și a trimis ultimele fraze. */
+  ciorna: (sid: string, timp_ms: number) => cere<StareScurta>(`/sesiuni/${sid}/ciorna`, json("POST", { timp_ms })),
+  /** Ciorna devine iar ședință live; pagina pornește apoi sunetul. */
+  continua: (sid: string) => cere<StareScurta>(`/sesiuni/${sid}/continua`, { method: "POST" }),
 
   /** Deschide linkul invitaților sau îl schimbă (cei intrați cu cel vechi ies). */
   deschideLink: (sid: string) => cere<StareInvitati>(`/sesiuni/${sid}/link`, { method: "POST" }),

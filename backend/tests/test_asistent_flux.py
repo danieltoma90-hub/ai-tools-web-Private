@@ -9,6 +9,7 @@ import pytest
 import claude
 import jobs
 from asistent import ai, depozit, soniox
+from asistent import final as fin
 from asistent import minuta as gen_minuta
 from asistent import sesiune as ses
 from auth import verify_token
@@ -317,3 +318,87 @@ async def test_sedinta_lunga_pe_mai_multe_rulari(client, utilizator, depozit_mem
     assert [u.rsplit("/", 1)[-1] for u in apeluri] == ["r1.webm", "r2.webm"]
     assert [x["start"] for x in j["final"]["segmente"]] == [500, 7_200_500]
     assert ses._sesiuni[sid]["cost"]["soniox_asincron_s"] == 7200.0
+
+
+# ── ciorna: ședința oprită pentru moment, reluată mai târziu, apoi finalizată ──
+
+async def test_ciorna_opreste_sedinta_si_o_continua(client, utilizator, depozit_memorie, claude_simulat, monkeypatch):
+    """La o pauză lungă, gazda oprește ședința pentru moment: nu mai curge sunet, nu se mai deschid
+    fluxuri Soniox și nu se mai urcă înregistrare, dar ce s-a spus rămâne. Ședința rămâne la pasul
+    „În ședință” (ciornă) și continuă de unde a rămas."""
+    monkeypatch.setenv("SONIOX_API_KEY", "k")
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [
+        _seg(1, "V1", 1000, "Bugün onay akışını konuşacağız."), _seg(2, "V2", 6000, "Bütçe onaylandı.")],
+        "timp_ms": 11000})
+    r = await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 12000})
+    assert r.status_code == 200, r.text
+    assert r.json()["stare"] == "ciorna" and r.json()["durata_ms"] == 12000
+    assert "segmente" not in r.json()  # răspunsul e scurt: frazele le are deja pagina
+    s = ses._sesiuni[sid]
+    salvata = json.loads(depozit_memorie[f"{depozit.cale_sesiune(EMAIL, sid)}/sesiune.json"])
+    assert salvata["stare"] == "ciorna"  # scrisă pe loc: pagina se poate închide
+    assert next(x for x in ses.index(EMAIL) if x["id"] == sid)["stare"] == "ciorna"
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 12000})).status_code == 200  # a doua oară: nimic nou
+    assert [e["text"] for e in s["evenimente"] if "Oprire" in e["text"]] == ["— Oprire pentru moment la 00:00:12 —"]
+
+    # în ciornă nu se transcrie și nu se înregistrează nimic
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox")).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", json={"r": 2, "parte": 0, "bytes": 3})).status_code == 409
+    # dar ce face gazda între timp (nume, „Pentru minută”) se păstrează
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={"timp_ms": 12000, "evenimente": [
+        {"id": "c1", "tip": "nume", "cod": "V2", "nume": "Ahmet Yılmaz", "cum": "s-a prezentat"}]})).json()
+    assert r["stare"] == "ciorna" and ses.nume_coduri(s) == {"V2": "Ahmet Yılmaz"}
+
+    r = await client.post(f"{P}/sesiuni/{sid}/continua")
+    assert r.status_code == 200, r.text
+    assert r.json()["stare"] == "live" and r.json()["durata_ms"] == 12000
+    assert next(x for x in ses.index(EMAIL) if x["id"] == sid)["stare"] == "live"
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua")).status_code == 200  # a doua oară: nimic nou
+    assert [e["text"] for e in s["evenimente"] if "Continuare" in e["text"]] == ["— Continuare după oprire, de la 00:00:12 —"]
+    # ședința curge din nou: frazele noi se adaugă după cele vechi
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(3, "V1", 13000, "Devam ediyoruz.")], "timp_ms": 17000})).json()
+    assert r["ack"] == 3 and r["stare"] == "live"
+
+
+async def test_ciorna_doar_dintr_o_sedinta_live(client, utilizator, depozit_memorie):
+    p = (await client.post(f"{P}/parteneri", json={"nume": "Z"})).json()
+    sid = (await client.post(f"{P}/sesiuni", json={"partener_id": p["id"]})).json()["id"]
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 0})).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua")).status_code == 409
+    ses._sesiuni[sid]["stare"] = "finala"
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 0})).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua")).status_code == 409
+
+
+async def test_ciorna_ramane_dupa_repornirea_serverului(client, utilizator, depozit_memorie, claude_simulat):
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [_seg(1, "V1", 1000, "Merhaba.")], "timp_ms": 5000})
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 6000})).status_code == 200
+    ses._sesiuni.clear(), ses._segmente.clear(), ses._rt.clear()
+    s = (await client.get(f"{P}/sesiuni/{sid}")).json()
+    assert s["stare"] == "ciorna" and s["durata_ms"] == 6000 and len(s["segmente"]) == 1
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua")).json()["stare"] == "live"
+
+
+async def test_ciorna_se_finalizeaza(client, utilizator, depozit_memorie, claude_simulat, monkeypatch):
+    """„Finalizează ședința” merge și din ciornă: trece la „După ședință”, cu consumul live notat."""
+    import consum
+    notate = []
+    monkeypatch.setattr(consum, "inregistreaza", lambda *a, **k: notate.append(a))
+
+    async def finalizeaza(s, la_pas):
+        s["stare"] = "finala"
+        return {"segmente": []}
+
+    monkeypatch.setattr(fin, "finalizeaza", finalizeaza)
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [_seg(1, "V1", 1000, "Merhaba.")], "timp_ms": 5000})
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 6000})).status_code == 200
+    r = await client.post(f"{P}/sesiuni/{sid}/incheie")
+    assert r.status_code == 200, r.text
+    assert jobs.get_job(r.json()["job_id"])["status"] == "done"
+    assert ses._sesiuni[sid]["stare"] == "finala"
+    # consumul Claude din ședință se notează o dată (al jobului de încheiere se notează separat)
+    assert len([c for c in notate if c[2].eforturi == {"low", "medium"}]) == 1
