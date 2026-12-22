@@ -54,7 +54,7 @@ def test_prima_pornire_pune_utilizatorii_activi_in_echipa_erp(stocare):
     assert cfg["membri"] == {ADMIN: acces.ERP, ERP_USER: acces.ERP}
     assert cfg["grup_implicit"] == acces.TOTALSOFT and stocare["scrieri"] == 1
     assert {g["id"]: g["module"] for g in cfg["grupuri"]} == {
-        acces.ERP: ["*"], acces.TOTALSOFT: ["minuta"], acces.INVITATI: ["traducere-live"]}
+        acces.ERP: ["*"], acces.TOTALSOFT: ["minuta"], acces.FARA_ACCES: []}
 
 
 def test_o_eroare_temporara_nu_suprascrie_configuratia(stocare, monkeypatch):

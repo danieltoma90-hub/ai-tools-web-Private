@@ -36,9 +36,8 @@ MODULE: dict[str, str] = {
     "scop-core": "Scop CORE",
     "training": "Training",
     "asistent-minuta": "Asistent Minută",
-    # invitații unei ședințe live văd doar traducerea (fără asistent, fără minută)
-    "traducere-live": "Traducere live",
 }
+# Invitații unei ședințe live nu au cont: intră cu linkul ședinței (asistent/invitati.py).
 # Modulele în probă (pre-alpha / alpha): le văd doar administratorii, chiar dacă grupul are „*”.
 # Se deschid fără deploy, din Render → Environment: MODULE_PENTRU_TOTI=asistent-minuta.
 MODULE_DOAR_ADMIN: frozenset[str] = frozenset({"asistent-minuta"})
@@ -53,11 +52,14 @@ def doar_admin() -> set[str]:
 # folderul din Storage → modulul de care ține (contextele de proiect țin de Minută)
 TOOL_MODUL: dict[str, str] = {**{m: m for m in MODULE}, "context": "minuta"}
 
-ERP, TOTALSOFT, INVITATI = "echipa-erp", "totalsoft", "invitati"
+# „Fără acces” păstrează id-ul grupului „Invitați” de dinainte (21.12), pentru configurațiile salvate
+ERP, TOTALSOFT, FARA_ACCES = "echipa-erp", "totalsoft", "invitati"
 CONFIG_BUCKET, CONFIG_PATH = "config", "grupuri.json"
 CACHE_TTL_S = 30
-# Oamenii invitați la o ședință (de exemplu de la client): văd doar traducerea live.
-GRUP_INVITATI = {"id": INVITATI, "nume": "Invitați", "module": ["traducere-live"]}
+# Conturile din afara firmei pe care adminul nu le-a pus încă într-un grup: nu văd nimic.
+GRUP_FARA_ACCES = {"id": FARA_ACCES, "nume": "Fără acces", "module": []}
+# semn în „adaugate” că grupul „Invitați” (modulul „Traducere live”) a devenit o dată „Fără acces”
+FARA_ACCES_REDENUMIT = "invitati-fara-acces"
 
 
 def config_implicita(membri: dict[str, str] | None = None) -> dict:
@@ -66,11 +68,11 @@ def config_implicita(membri: dict[str, str] | None = None) -> dict:
         "grupuri": [
             {"id": ERP, "nume": "Echipa ERP", "module": ["*"]},
             {"id": TOTALSOFT, "nume": "TotalSoft", "module": ["minuta"]},
-            {**GRUP_INVITATI, "module": list(GRUP_INVITATI["module"])},
+            {**GRUP_FARA_ACCES, "module": []},
         ],
         "grup_implicit": TOTALSOFT,
         "membri": dict(membri or {}),
-        "adaugate": [INVITATI],
+        "adaugate": [FARA_ACCES, FARA_ACCES_REDENUMIT],
     }
 
 
@@ -229,13 +231,20 @@ def salveaza_config(cfg: dict) -> dict:
 def valideaza(cfg: dict) -> dict:
     if not isinstance(cfg, dict) or not isinstance(cfg.get("grupuri"), list) or not cfg["grupuri"]:
         raise ValueError("Configurația grupurilor nu are niciun grup")
-    # Grupul „Invitați” apare o singură dată și în configurațiile de dinaintea lui. Dacă
+    # Grupul „Fără acces” apare o singură dată și în configurațiile de dinaintea lui. Dacă
     # administratorul îl șterge, nu mai revine: „adaugate” ține minte că a fost pus o dată.
     adaugate = [str(x) for x in cfg.get("adaugate") or []]
-    if INVITATI not in adaugate:
-        if all(g.get("id") != INVITATI for g in cfg["grupuri"]):
-            cfg["grupuri"].append({**GRUP_INVITATI, "module": list(GRUP_INVITATI["module"])})
-        adaugate.append(INVITATI)
+    if FARA_ACCES not in adaugate:
+        if all(g.get("id") != FARA_ACCES for g in cfg["grupuri"]):
+            cfg["grupuri"].append({**GRUP_FARA_ACCES, "module": []})
+        adaugate.append(FARA_ACCES)
+    # Grupul „Invitați” salvat între 21 și 22.12 își pierde modulul (invitații intră acum cu linkul
+    # ședinței) și, o singură dată, numele: un nume pus apoi de administrator rămâne.
+    if FARA_ACCES_REDENUMIT not in adaugate:
+        for g in cfg["grupuri"]:
+            if g.get("id") == FARA_ACCES and g.get("nume") == "Invitați":
+                g["nume"] = GRUP_FARA_ACCES["nume"]
+        adaugate.append(FARA_ACCES_REDENUMIT)
     cfg["adaugate"] = adaugate
     ids = [g.get("id") for g in cfg["grupuri"]]
     if len(set(ids)) != len(ids) or not all(ids):
@@ -258,14 +267,14 @@ DOMENIU_FIRMA = "@totalsoft.ro"
 
 def grup_id_al(email: str, cfg: dict | None = None) -> str:
     """Grupul în care e de fapt contul: cel pus de administrator, altfel cel implicit. Un cont din afara
-    firmei nu se face prin /invite, ci de mână, pentru invitați: fără grup pus de administrator intră în
-    „Invitați” (dacă grupul există), nu în grupul implicit, care vede documentele colegilor."""
+    firmei nu se face prin /invite, ci de mână: fără grup pus de administrator intră în „Fără acces”
+    (dacă grupul există), nu în grupul implicit, care vede documentele colegilor."""
     cfg = cfg or incarca_config()
     email = email.strip().lower()
     if email in cfg["membri"]:
         return cfg["membri"][email]
-    if not email.endswith(DOMENIU_FIRMA) and any(g["id"] == INVITATI for g in cfg["grupuri"]):
-        return INVITATI
+    if not email.endswith(DOMENIU_FIRMA) and any(g["id"] == FARA_ACCES for g in cfg["grupuri"]):
+        return FARA_ACCES
     return cfg["grup_implicit"]
 
 

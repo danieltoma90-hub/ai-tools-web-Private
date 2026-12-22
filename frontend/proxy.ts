@@ -27,10 +27,12 @@ function hasValidSession(token: string | undefined): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // /live = pagina invitaților unei ședințe: intră cu linkul primit de la gazdă, fără cont
   const isPublic =
     pathname.startsWith("/login") ||
     pathname.startsWith("/auth/") ||
-    pathname.startsWith("/api/auth/");
+    pathname.startsWith("/api/auth/") ||
+    pathname === "/live";
 
   const token = request.cookies.get("auth-token")?.value;
   // Un access token expirat NU mai înseamnă deconectare: cât timp există refresh

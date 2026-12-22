@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { getDashboardSummary, type DashboardSummary } from "@/lib/api";
 import { poateFolosi, useAcces } from "@/lib/acces";
@@ -29,13 +29,6 @@ const TOOLS = [
     icon: "🧩",
     title: "Asistent Minută 1.0",
     desc: "Prototipul aprobat pe 13.11 (mockup v6), păstrat ca reper; datele sunt exemple. (pre-alpha)",
-  },
-  {
-    href: "/traducere-live",
-    tool: "traducere-live",
-    icon: "🌐",
-    title: "Traducere live",
-    desc: "Traducerea ședinței la care ai fost invitat, în limba ta (TR/EN/RO). Doar traducerea, fără asistent și fără minută.",
   },
   {
     href: "/mockup",
@@ -74,7 +67,6 @@ const TOOL_ICONS: Record<string, string> = {
   "scop-core": "📄",
   training: "🎓",
   "asistent-minuta": "🎙️",
-  "traducere-live": "🌐",
 };
 
 function formatDate(iso: string) {
@@ -85,58 +77,74 @@ function formatDate(iso: string) {
   });
 }
 
+// Cache-ul sesiunii se citește ca sursă externă: pe server nu există, iar la hidratare React folosește
+// varianta serverului (null), apoi pe a browserului — fără setState în efect și fără nepotriviri.
+const faraAbonare = () => () => {};
+function citesteCache(): string | null {
+  try {
+    return sessionStorage.getItem(CACHE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export default function Dashboard() {
   const { acces, eroare: eroareAcces } = useAcces();
-  const [data, setData] = useState<DashboardSummary | null>(null);
-  const [stale, setStale] = useState(false);
+  const [proaspete, setProaspete] = useState<DashboardSummary | null>(null);
+  const [esuat, setEsuat] = useState(false);
+  const cacheBrut = useSyncExternalStore(faraAbonare, citesteCache, () => null);
+  const dinCache = useMemo(() => {
+    if (!cacheBrut) return null;
+    try {
+      return JSON.parse(cacheBrut) as DashboardSummary;
+    } catch {
+      return null; // cache corupt — il ignoram
+    }
+  }, [cacheBrut]);
+  // pictura instant din cache-ul sesiunii (stale-while-revalidate), apoi datele proaspete
+  const data = proaspete ?? dinCache;
+  const stale = !proaspete && !!dinCache && !esuat;
   const loadingRef = useRef(false);
 
   const load = useCallback(async (retryOnFail: boolean) => {
     if (loadingRef.current) return; // nu suprapunem cererile
     loadingRef.current = true;
     try {
-      const fresh = await getDashboardSummary();
-      setData(fresh);
-      setStale(false);
-      try {
-        sessionStorage.setItem(CACHE_KEY, JSON.stringify(fresh));
-      } catch {
-        // storage plin — nu blocam pagina
+      for (let incercare = 0; ; incercare++) {
+        try {
+          const fresh = await getDashboardSummary();
+          setProaspete(fresh);
+          setEsuat(false);
+          try {
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify(fresh));
+          } catch {
+            // storage plin — nu blocam pagina
+          }
+          return;
+        } catch {
+          // serverul se trezeste / retea — reincearca o singura data
+          if (!retryOnFail || incercare > 0) {
+            setEsuat(true);
+            return;
+          }
+          await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+        }
       }
-    } catch {
-      // serverul se trezeste / retea — reincearca o singura data
-      if (retryOnFail) {
-        setTimeout(() => {
-          loadingRef.current = false;
-          load(false);
-        }, RETRY_DELAY_MS);
-        return;
-      }
-      setStale(false);
+    } finally {
+      loadingRef.current = false;
     }
-    loadingRef.current = false;
   }, []);
 
   useEffect(() => {
-    // 1) pictura instant din cache-ul sesiunii (stale-while-revalidate)
-    try {
-      const cached = sessionStorage.getItem(CACHE_KEY);
-      if (cached) {
-        setData(JSON.parse(cached) as DashboardSummary);
-        setStale(true);
-      }
-    } catch {
-      // cache corupt — il ignoram
-    }
-    // 2) datele proaspete la fiecare intrare pe Acasa (cu retry la esec)
+    // 1) datele proaspete la fiecare intrare pe Acasa (cu retry la esec); cache-ul se vede intre timp
     load(true);
 
-    // 3) refresh periodic doar cat timp tabul e vizibil
+    // 2) refresh periodic doar cat timp tabul e vizibil
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") load(false);
     }, REFRESH_INTERVAL_MS);
 
-    // 4) refresh cand utilizatorul revine in tab
+    // 3) refresh cand utilizatorul revine in tab
     const onVisible = () => {
       if (document.visibilityState === "visible") load(false);
     };

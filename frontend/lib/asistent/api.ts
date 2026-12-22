@@ -6,14 +6,15 @@ import type {
   Eveniment,
   Final,
   Fisa,
+  Invitat,
   ItemMinuta,
-  ListaInvitati,
   Partener,
   RaspunsLive,
   RezumatSesiune,
   Segment,
   Sesiune,
   Setari,
+  StareInvitati,
   StareServicii,
   SubiectAgenda,
 } from "./tipuri";
@@ -138,10 +139,11 @@ export const api = {
     cere<{ id: string }>(`/sesiuni/${sid}/intrebare`, json("POST", { text, cu_manual })),
   incheie: (sid: string) => cere<Job>(`/sesiuni/${sid}/incheie`, { method: "POST" }),
 
-  invitati: (sid: string) => cere<ListaInvitati>(`/sesiuni/${sid}/invitati`),
-  invita: (sid: string, email: string) => cere<ListaInvitati>(`/sesiuni/${sid}/invitati`, json("POST", { email })),
-  scoateInvitat: (sid: string, email: string) =>
-    cere<ListaInvitati>(`/sesiuni/${sid}/invitati/${encodeURIComponent(email)}`, { method: "DELETE" }),
+  /** Deschide linkul invitaților sau îl schimbă (cei intrați cu cel vechi ies). */
+  deschideLink: (sid: string) => cere<StareInvitati>(`/sesiuni/${sid}/link`, { method: "POST" }),
+  opresteLink: (sid: string) => cere<StareInvitati>(`/sesiuni/${sid}/link`, { method: "DELETE" }),
+  scoateInvitat: (sid: string, id: string) =>
+    cere<{ invitati: Invitat[] }>(`/sesiuni/${sid}/invitati/${encodeURIComponent(id)}`, { method: "DELETE" }),
   biletGazda: (sid: string) => cere<{ bilet: string }>(`/sesiuni/${sid}/invitati/bilet`, { method: "POST" }),
 
   semneazaInregistrare: (sid: string, filename: string, bytes: number, tip: "audio" | "vtt") =>

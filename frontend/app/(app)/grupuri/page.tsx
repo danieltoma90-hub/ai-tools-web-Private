@@ -207,7 +207,8 @@ export default function GrupuriPage() {
         <p className="text-sm text-slate-600 mt-1">
           Fiecare utilizator face parte dintr-un grup, iar grupul dă accesul la module. Utilizatorii fără grup ales
           (de exemplu, cei invitați de acum încolo) intră în grupul implicit, iar cei din afara @totalsoft.ro în
-          „Invitați”, unde văd doar traducerea live. Administratorii au acces la tot.
+          „Fără acces”, unde nu văd niciun modul. Invitații la traducerea live nu au nevoie de cont: intră cu
+          linkul ședinței. Administratorii au acces la tot.
           Un cont dezactivat nu se mai poate autentifica, dar documentele lui rămân.
         </p>
       </div>

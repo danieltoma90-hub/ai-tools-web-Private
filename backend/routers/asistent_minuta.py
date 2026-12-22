@@ -442,45 +442,40 @@ async def live(sid: str, lot: LotLive, user=Depends(cere)):
     return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"]}
 
 
-# ── invitații: văd doar traducerea live (pagina lor e în routers/traducere_live.py) ──
+# ── invitații: intră cu linkul ședinței, fără cont (drumurile lor sunt în routers/traducere_live.py) ──
 
-class InvitatIn(BaseModel):
-    email: str
-
-
-async def _lista_invitati(s: dict) -> dict:
-    stari = inv.stare_invitati(s)
-    # grupul fiecăruia vine din configurația grupurilor (cache 30 s, uneori citită din Storage)
-    acces_ok = await asyncio.to_thread(
-        lambda: {i["email"]: acces.are_acces(i["email"], "traducere-live") for i in stari})
-    return {"invitati": [{**i, "are_acces": acces_ok[i["email"]]} for i in stari],
-            "link": f"/traducere-live?s={s['id']}"}
+def _invitatii(s: dict) -> dict:
+    return {"link": s.get("link"), "invitati": inv.stare_invitati(s)}
 
 
-@router.get("/sesiuni/{sid}/invitati")
-async def invitatii(sid: str, user=Depends(cere)):
-    return await _lista_invitati(await _ses(user, sid))
-
-
-@router.post("/sesiuni/{sid}/invitati")
-async def invita(sid: str, req: InvitatIn, user=Depends(cere)):
+@router.post("/sesiuni/{sid}/link")
+async def deschide_link(sid: str, user=Depends(cere)):
+    """Deschide linkul invitaților sau îl schimbă (cei intrați cu cel vechi ies). Doar cât ședința e live."""
     s = await _ses(user, sid)
     try:
-        inv.adauga(s, req.email)
+        inv.link_nou(s)
     except inv.EroareInvitat as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=e.cod, detail=str(e))
     ses.schimbat(s)
-    await ses.salveaza(s, fortat=True)
-    return await _lista_invitati(s)
+    await ses.salveaza(s, fortat=True)  # după o repornire a serverului, invitații reintră cu același link
+    return _invitatii(s)
 
 
-@router.delete("/sesiuni/{sid}/invitati/{email}")
-async def scoate_invitat(sid: str, email: str, user=Depends(cere)):
+@router.delete("/sesiuni/{sid}/link")
+async def opreste_link(sid: str, user=Depends(cere)):
     s = await _ses(user, sid)
-    inv.scoate(s, email)
+    inv.opreste_link(s)
     ses.schimbat(s)
     await ses.salveaza(s, fortat=True)
-    return await _lista_invitati(s)
+    return _invitatii(s)
+
+
+@router.delete("/sesiuni/{sid}/invitati/{id_invitat}")
+async def scoate_invitat(sid: str, id_invitat: str, user=Depends(cere)):
+    """Scoate un invitat (doar din memorie: despre invitați nu se salvează nimic)."""
+    s = await _ses(user, sid)
+    inv.scoate(s, id_invitat)
+    return {"invitati": inv.stare_invitati(s)}
 
 
 @router.post("/sesiuni/{sid}/invitati/bilet")
@@ -535,7 +530,7 @@ async def incheie(sid: str, background: BackgroundTasks, user=Depends(cere)):
         import consum
         consum.inregistreaza(MODUL, s["email"], _consum_live(s), True)
     s["stare"] = "procesare"
-    inv.incheie(sid)  # invitații nu mai văd nimic din ședință
+    inv.incheie(s)  # linkul dispare, iar invitații nu mai văd nimic din ședință
     ses.schimbat(s)
     await ses.salveaza(s, fortat=True)
 

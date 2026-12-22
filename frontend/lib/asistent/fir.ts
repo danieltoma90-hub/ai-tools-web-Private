@@ -1,8 +1,11 @@
 // Firul invitaților (Traducere live). Gazda trimite frazele fiecărei limbi, iar invitații le citesc,
 // fiecare la ~1 s, DIRECT la backend, cu un bilet semnat. O ședință de 6 ore cu 4 invitați ar face
-// altfel peste 100.000 de cereri prin proxy-ul Vercel. Dacă backend-ul nu se poate atinge direct
-// (alt domeniu decât cel permis de CORS, rețeaua), cererile trec 5 minute prin proxy; biletul merge
-// la fel. Biletul se cere prin proxy, unde utilizatorul e autentificat.
+// altfel peste 100.000 de cereri prin proxy-ul Vercel.
+//
+// Gazda: dacă backend-ul nu se poate atinge direct (alt domeniu decât cel permis de CORS, rețeaua),
+// cererile ei trec 5 minute prin proxy, unde e autentificată; biletul merge la fel.
+// Invitatul n-are cont, deci nici proxy: intră cu linkul ședinței și vorbește doar direct cu backend-ul.
+// Codul linkului pleacă în corpul cererii, nu în adresă (nu ajunge în jurnalele serverului).
 import type { RaspunsFirGazda, RaspunsFirInvitat } from "./tipuri";
 
 const DIRECT = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -29,7 +32,13 @@ async function detaliu(res: Response): Promise<string> {
   return `Eroare server (${res.status})`;
 }
 
-async function cerereFir<T>(cale: string, init?: RequestInit): Promise<T> {
+async function raspuns<T>(res: Response): Promise<T> {
+  if (!res.ok) throw new EroareFir(await detaliu(res), res.status);
+  return (await res.json()) as T;
+}
+
+/** Gazda: direct, iar dacă nu se poate, 5 minute prin proxy. */
+async function cerereGazda<T>(cale: string, init?: RequestInit): Promise<T> {
   const cu = (baza: string) => fetch(`${baza}${cale}`, { ...init, cache: "no-store" });
   let res: Response;
   if (Date.now() >= prinProxyPana) {
@@ -42,39 +51,42 @@ async function cerereFir<T>(cale: string, init?: RequestInit): Promise<T> {
   } else {
     res = await cu("/api/proxy");
   }
-  if (!res.ok) throw new EroareFir(await detaliu(res), res.status);
-  return (await res.json()) as T;
+  return raspuns<T>(res);
 }
+
+/** Invitatul: doar direct. O rețea căzută ajunge la pagină ca status 0. */
+async function cerereInvitat<T>(cale: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${DIRECT}/api${cale}`, { ...init, cache: "no-store" });
+  } catch {
+    throw new EroareFir("Fără conexiune la server.", 0);
+  }
+  return raspuns<T>(res);
+}
+
+const post = (corp: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(corp),
+});
 
 export const fir = {
-  citeste: (sid: string, bilet: string, limba: string, dupa: number) =>
-    cerereFir<RaspunsFirInvitat>(
-      `/traducere-live/fir/${sid}?bilet=${encodeURIComponent(bilet)}&limba=${limba}&dupa=${dupa}`
-    ),
   trimite: (sid: string, bilet: string, corp: unknown) =>
-    cerereFir<RaspunsFirGazda>(`/traducere-live/fir/${sid}?bilet=${encodeURIComponent(bilet)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(corp),
-    }),
+    cerereGazda<RaspunsFirGazda>(`/traducere-live/fir/${sid}?bilet=${encodeURIComponent(bilet)}`, post(corp)),
 };
 
-// ── pagina invitatului: cereri scurte, prin proxy (utilizatorul autentificat) ──
+// ── invitatul, cu linkul ședinței ───────────────────────────────────────────
 
-async function cereProxy<T>(cale: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/proxy/traducere-live${cale}`, { ...init, cache: "no-store" });
-  if (res.status === 401 && typeof window !== "undefined") {
-    const corp = await res.text().catch(() => "");
-    window.location.href = `/login?error=${corp.includes("dezactivat") ? "dezactivat" : "session_expired"}`;
-    throw new EroareFir("Sesiune expirată — te reautentifici.", 401);
-  }
-  if (!res.ok) throw new EroareFir(await detaliu(res), res.status);
-  return (await res.json()) as T;
-}
+export type DespreLink = { titlu: string; gazda: string; stare: string };
+export type IntrareInvitat = { bilet: string; id: string; nume: string; titlu: string; expira_s: number };
 
-export type SedintaLive = { sid: string; titlu: string; gazda: string; pornita: string };
-
-export const traducereLive = {
-  sedinte: () => cereProxy<{ sedinte: SedintaLive[] }>("/sedinte"),
-  bilet: (sid: string) => cereProxy<{ bilet: string; titlu: string; gazda: string }>(`/sedinte/${sid}/bilet`, { method: "POST" }),
+export const invitat = {
+  despre: (sid: string, cod: string) => cerereInvitat<DespreLink>(`/traducere-live/link/${sid}`, post({ cod })),
+  intra: (sid: string, cod: string, id: string, nume: string) =>
+    cerereInvitat<IntrareInvitat>(`/traducere-live/link/${sid}/bilet`, post({ cod, id, nume })),
+  citeste: (sid: string, bilet: string, limba: string, dupa: number) =>
+    cerereInvitat<RaspunsFirInvitat>(
+      `/traducere-live/fir/${sid}?bilet=${encodeURIComponent(bilet)}&limba=${limba}&dupa=${dupa}`
+    ),
 };

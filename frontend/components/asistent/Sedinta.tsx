@@ -3,8 +3,9 @@
 // bucăți în Storage, iar la ~10 s pagina trimite frazele noi și schimbările ei la server și
 // primește în același răspuns cardurile și răspunsurile asistentului. Același ecran redă și o
 // înregistrare încărcată („ca în ședință”), cu frazele transcrise deja.
-// Invitații (PanouInvitati) văd doar traducerea, fiecare în limba lui: firele lor le ține
-// FireInvitati, cu câte un flux Soniox pentru fiecare limbă cerută în afară de a gazdei.
+// Invitații (PanouInvitati) intră fără cont, cu linkul ședinței, și văd doar traducerea, fiecare în
+// limba lui: firele lor le ține FireInvitati, cu câte un flux Soniox pentru fiecare limbă cerută în
+// afară de a gazdei.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, urca } from "@/lib/asistent/api";
 import { Captura, Redare, type RezultatCaptare } from "@/lib/asistent/audio";
@@ -22,8 +23,10 @@ import {
   type Invitat,
   type ItemMinuta,
   type Limba,
+  type LinkInvitati,
   type Segment,
   type Sesiune,
+  type StareInvitati,
   type StareServicii,
   type SubiectAgenda,
   type SugestieSubiect,
@@ -98,9 +101,8 @@ export default function Sedinta(p: Props) {
   const [subiectNou, setSubiectNou] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [areCaptura, setAreCaptura] = useState(!!p.captura);
-  const [invitati, setInvitati] = useState<Invitat[]>(() =>
-    (s0.invitati ?? []).map((i) => ({ email: i.email, conectat: false, limba: "" }))
-  );
+  const [link, setLink] = useState<LinkInvitati | null>(s0.link ?? null);
+  const [invitati, setInvitati] = useState<Invitat[]>([]);
   const [fluxuriInvitati, setFluxuriInvitati] = useState<FluxInvitati[]>([]);
   const [panouInvitati, setPanouInvitati] = useState(false);
 
@@ -136,7 +138,7 @@ export default function Sedinta(p: Props) {
     rotire: null as ReturnType<typeof setTimeout> | null,
     /** Firele invitaților (doar traducerea, fiecare în limba lui). */
     fi: null as FireInvitati | null,
-    areInvitati: (s0.invitati ?? []).length > 0,
+    linkDeschis: !!s0.link,
     /** Limba vorbită acum, pentru fluxurile invitaților (care rulează în afara randării). */
     limbaVorbita: s0.setari.limba_start as string,
   });
@@ -300,11 +302,16 @@ export default function Sedinta(p: Props) {
     rulareNoua.current = pornesteRulare;
   }, [pornesteRulare]);
 
-  // firele invitaților merg doar cât ședința are invitați
+  // firele invitaților merg doar cât linkul lor e deschis
   useEffect(() => {
-    r.current.areInvitati = invitati.length > 0;
-    r.current.fi?.seteazaActiv(invitati.length > 0);
-  }, [invitati.length]);
+    r.current.linkDeschis = !!link;
+    r.current.fi?.seteazaActiv(!!link);
+  }, [link]);
+
+  const schimbaInvitatii = useCallback((st: Partial<StareInvitati>) => {
+    if (st.link !== undefined) setLink(st.link);
+    if (st.invitati) setInvitati(st.invitati);
+  }, []);
 
   const pornesteMotorul = useCallback(
     async (captura: Captura) => {
@@ -372,12 +379,11 @@ export default function Sedinta(p: Props) {
         hints: () => [x.limbaVorbita, ...LIMBI.filter((l) => l !== x.limbaVorbita)],
         cheie: (l) => api.soniox(sid, l),
         bilet: () => api.biletGazda(sid).then((b) => b.bilet),
-        onInvitati: (lista) =>
-          setInvitati((vechi) => lista.map((i) => ({ ...i, are_acces: vechi.find((v) => v.email === i.email)?.are_acces }))),
+        onInvitati: setInvitati,
         onFluxuri: setFluxuriInvitati,
       });
       fi.limbaPrincipala(x.tinta);
-      fi.seteazaActiv(x.areInvitati);
+      fi.seteazaActiv(x.linkDeschis);
       x.fi = fi;
       captura.onPcm = (pcm) => {
         const ms = x.ceasAudio;
@@ -730,17 +736,18 @@ export default function Sedinta(p: Props) {
                 mic
                 tip={panouInvitati ? "secundar" : "tertiar"}
                 onClick={() => setPanouInvitati((v) => !v)}
-                titlu="Oameni care văd doar traducerea live, fiecare în limba lui"
+                titlu="Oameni fără cont care văd doar traducerea live, fiecare în limba lui, cu linkul ședinței"
               >
                 👥 Invitați
-                {invitati.length > 0 && ` ${invitati.filter((i) => i.conectat).length}/${invitati.length}`}
+                {link && ` · ${invitati.filter((i) => i.conectat).length}`}
               </Buton>
               {panouInvitati && (
                 <PanouInvitati
                   sid={sid}
+                  link={link}
                   invitati={invitati}
                   fluxuri={fluxuriInvitati}
-                  onSchimbat={setInvitati}
+                  onSchimbat={schimbaInvitatii}
                   onInchide={() => setPanouInvitati(false)}
                 />
               )}

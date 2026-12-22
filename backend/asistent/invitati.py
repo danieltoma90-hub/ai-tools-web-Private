@@ -1,13 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Invitații unei ședințe live: văd doar traducerea, fiecare în limba lui.
+"""Invitații unei ședințe live: intră cu linkul ședinței, fără cont, și văd doar traducerea, fiecare în
+limba lui.
 
-Gazda (modulul Asistent Minută) îi adaugă după email. Lista stă în ședință (`s["invitati"]`) și se
-salvează cu ea. Laptopul gazdei deschide câte un flux Soniox pentru fiecare limbă cerută de invitați
-(limba gazdei se împarte cu fluxul ei) și trimite aici, la ~1 s, frazele fiecărei limbi. Invitații
-le citesc tot la ~1 s.
+Gazda (modulul Asistent Minută) deschide linkul din pagina ședinței. Cine îl are intră cu un nume
+(opțional) și își alege limba. Linkul ține cât ține ședința: „Link nou” îl schimbă (cei intrați cu cel
+vechi ies), „Oprește” îl închide, iar la încheierea ședinței dispare. Codul linkului se salvează cu
+ședința, ca invitații să poată reintra după o repornire a serverului; despre invitați nu se salvează
+nimic: numele, limba și prezența lor stau doar în memorie și se șterg la încheiere.
 
-Ambele drumuri merg direct la backend, cu un bilet semnat, nu prin proxy-ul Vercel: o ședință de
-6 ore cu 4 invitați ar trece altfel peste 100.000 de cereri prin el, aproape o zecime din cota lunară.
+Laptopul gazdei deschide câte un flux Soniox pentru fiecare limbă cerută de invitați (limba gazdei se
+împarte cu fluxul ei) și trimite aici, la ~1 s, frazele fiecărei limbi. Invitații le citesc tot la ~1 s.
+Ambele drumuri merg direct la backend, cu un bilet semnat, nu prin proxy-ul Vercel: o ședință de 6 ore
+cu 4 invitați ar trece altfel peste 100.000 de cereri prin el, aproape o zecime din cota lunară.
 
 Frazele invitaților stau doar în memorie: nu se salvează și nu intră în minută. Fiecare invitat vede
 textul de când a intrat pe limba lui. După încheiere, firul se golește.
@@ -24,20 +28,25 @@ import time
 from datetime import datetime, timezone
 
 LIMBI = ("tr", "en", "ro")
-MAX_INVITATI = 20
+MAX_INVITATI = 20  # conectați în același timp
+MAX_INTRARI = 3 * MAX_INVITATI  # cu tot cu cei plecați de curând
+MAX_NUME = 40
 PREZENT_S = 30  # invitatul e „conectat” dacă a citit în ultimele 30 s
 GAZDA_TACUTA_S = 20  # gazda „transmite” dacă a trimis în ultimele 20 s
-# biletul ține 10 minute: firul nu întreabă de cont la fiecare citire, iar biletul următor se cere pe
-# ruta autentificată, care verifică din nou contul, grupul și invitația (un cont scos pierde firul)
+# Biletul ține 10 minute; următorul se cere tot cu linkul, care se verifică din nou (un link schimbat
+# sau oprit îi scoate pe toți cei intrați cu el, chiar de la citirea următoare).
 BILET_S = 10 * 60
+UITA_INVITAT_S = BILET_S  # cine n-a mai citit de atâta timp iese din lista gazdei
 MAX_LINII = 4000  # pe limbă: o ședință de 6 ore are câteva mii de fraze
 MAX_LINII_LOT = 300
 MAX_TEXT = 4000
 UITA_DUPA_S = 2 * 3600  # un fir fără nicio activitate atâta timp iese din memorie
 
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+LINK_NEVALABIL = "Linkul nu mai e valabil. Cere-i gazdei unul nou."
+SCOS = "Gazda te-a scos din ședință."
+_ID = re.compile(r"[A-Za-z0-9_-]{8,24}")
 # Biletele se semnează cu o cheie a procesului. La o repornire a serverului expiră toate, iar
-# paginile cer altele prin proxy, unde utilizatorul e autentificat.
+# paginile intră din nou cu linkul (gazda: prin proxy, unde e autentificată).
 _secret = secrets.token_bytes(32)
 _fire: dict[str, dict] = {}
 
@@ -47,52 +56,116 @@ def _acum() -> float:
 
 
 class EroareInvitat(ValueError):
-    pass
+    def __init__(self, mesaj: str, cod: int = 403):
+        super().__init__(mesaj)
+        self.cod = cod
 
 
 class BiletInvalid(Exception):
     pass
 
 
-# ── lista invitaților (în ședință) ──────────────────────────────────────────
-
-def curata_email(email: str) -> str:
-    return (email or "").strip().lower()
-
-
-def lista(s: dict) -> list[dict]:
-    return s.setdefault("invitati", [])
-
-
-def e_invitat(s: dict, email: str) -> bool:
-    email = curata_email(email)
-    return bool(email) and any(i["email"] == email for i in s.get("invitati") or [])
-
-
-def adauga(s: dict, email: str) -> None:
-    email = curata_email(email)
-    if not _EMAIL.match(email):
-        raise EroareInvitat("Adresa de email nu e validă.")
-    if email == s["email"]:
-        raise EroareInvitat("Ești gazda ședinței: vezi deja totul.")
-    invitati = lista(s)
-    if any(i["email"] == email for i in invitati):
-        return
-    if len(invitati) >= MAX_INVITATI:
-        raise EroareInvitat(f"Cel mult {MAX_INVITATI} de invitați pe ședință.")
-    invitati.append({"email": email, "adaugat": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-
-
-def scoate(s: dict, email: str) -> None:
-    email = curata_email(email)
-    s["invitati"] = [i for i in lista(s) if i["email"] != email]
-    f = _fire.get(s["id"])
-    if f:
-        f["prezenta"].pop(email, None)
-
-
 def titlu(s: dict) -> str:
     return " — ".join(x for x in ((s.get("partener") or {}).get("nume"), s.get("subiect")) if x)
+
+
+def incheiata(s: dict) -> bool:
+    return s["stare"] in ("procesare", "finala")
+
+
+# ── linkul ședinței (se salvează cu ea) ─────────────────────────────────────
+
+def amprenta(cod: str) -> str:
+    """Ce poartă biletul despre link: biletele unui link schimbat sau oprit nu mai sunt bune."""
+    return hashlib.sha256(cod.encode()).hexdigest()[:16]
+
+
+def _goleste_invitatii(sid: str) -> None:
+    f = _fire.get(sid)
+    if f:
+        f["prezenta"].clear()
+        f["scosi"].clear()
+
+
+def link_nou(s: dict) -> dict:
+    """Deschide linkul sau îl schimbă: cei intrați cu cel vechi ies la citirea următoare."""
+    if s["stare"] != "live":
+        raise EroareInvitat("Linkul se deschide doar cât ședința e live.", 409)
+    s["link"] = {"cod": secrets.token_urlsafe(18), "creat": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    s.pop("invitati", None)  # lista de emailuri a versiunii cu conturi
+    _goleste_invitatii(s["id"])
+    return s["link"]
+
+
+def opreste_link(s: dict) -> None:
+    s["link"] = None
+    s.pop("invitati", None)
+    _goleste_invitatii(s["id"])
+
+
+def verifica_link(s: dict, cod: str) -> None:
+    if incheiata(s):
+        raise EroareInvitat("Ședința s-a încheiat.", 410)
+    link = s.get("link")
+    if s["stare"] != "live" or not link or not hmac.compare_digest(link["cod"].encode(), (cod or "").encode()):
+        raise EroareInvitat(LINK_NEVALABIL, 403)
+
+
+def _nume(x) -> str:
+    curat = "".join(ch if ch.isprintable() else " " for ch in str(x or ""))
+    return " ".join(curat.split())[:MAX_NUME].strip()
+
+
+def _intrare_noua(f: dict, id_: str, t: float) -> dict:
+    f["nr"] += 1
+    p = f["prezenta"][id_] = {"nume": f"Invitat {f['nr']}", "limba": "", "ultim": t, "intrare": {}}
+    return p
+
+
+def intra(s: dict, cod: str, id_cerut: str = "", nume: str = "") -> dict:
+    """Invitatul intră (sau își reînnoiește biletul) cu linkul. `id_cerut` e cel primit la intrarea
+    dinainte: îl păstrează în lista gazdei și pe firul văzut până atunci."""
+    verifica_link(s, cod)
+    t = _acum()
+    f = _fir(s["id"])
+    f["atins"] = t
+    id_ = id_cerut if _ID.fullmatch(id_cerut or "") else ""
+    if id_ in f["scosi"]:
+        raise EroareInvitat(SCOS, 403)
+    prezenta = f["prezenta"]
+    for x in [x for x, p in prezenta.items() if t - p["ultim"] > UITA_INVITAT_S]:
+        del prezenta[x]
+    p = prezenta.get(id_) if id_ else None
+    if p is None:
+        if sum(1 for p in prezenta.values() if t - p["ultim"] <= PREZENT_S) >= MAX_INVITATI:
+            raise EroareInvitat(f"Sala e plină: cel mult {MAX_INVITATI} de invitați urmăresc traducerea.", 429)
+        if len(prezenta) >= MAX_INTRARI:
+            del prezenta[min(prezenta, key=lambda x: prezenta[x]["ultim"])]
+        id_ = id_ or secrets.token_urlsafe(9)
+        p = _intrare_noua(f, id_, t)
+    p["ultim"] = t
+    nume = _nume(nume)
+    if nume:
+        p["nume"] = nume
+    return {"bilet": bilet(s["id"], id_, "invitat", amprenta(cod)), "id": id_, "nume": p["nume"],
+            "titlu": titlu(s), "expira_s": BILET_S}
+
+
+def verifica_intrarea(s: dict, date: dict) -> None:
+    """Biletul unui invitat e bun doar cu linkul de acum și cât timp gazda nu l-a scos."""
+    link = s.get("link")
+    if not link or date.get("l") != amprenta(link["cod"]):
+        raise EroareInvitat(LINK_NEVALABIL, 403)
+    if date.get("i") in _fir(s["id"])["scosi"]:
+        raise EroareInvitat(SCOS, 403)
+
+
+def scoate(s: dict, id_: str) -> None:
+    """Cel scos nu mai citește cu biletul lui și nu mai intră cu el; linkul îl lasă totuși să revină ca
+    invitat nou (fără cont nu există o identitate). Oprirea sigură e „Link nou”."""
+    f = _fir(s["id"])
+    f["scosi"].add(id_)
+    f["prezenta"].pop(id_, None)
 
 
 # ── biletele ────────────────────────────────────────────────────────────────
@@ -105,15 +178,18 @@ def _semn(corp: str) -> str:
     return _b64(hmac.new(_secret, corp.encode(), hashlib.sha256).digest())
 
 
-def bilet(sid: str, email: str, rol: str) -> str:
-    """Bilet de 10 minute pentru firul unei ședințe: `gazda` scrie, `invitat` citește."""
-    corp = _b64(json.dumps({"s": sid, "e": curata_email(email), "r": rol, "x": _acum() + BILET_S},
-                           separators=(",", ":")).encode())
+def bilet(sid: str, cine: str, rol: str, link: str = "") -> str:
+    """Bilet de 10 minute pentru firul unei ședințe: `gazda` scrie, `invitat` citește. `cine` e emailul
+    gazdei sau id-ul invitatului; `link`, amprenta linkului cu care a intrat invitatul."""
+    date = {"s": sid, "i": cine, "r": rol, "x": _acum() + BILET_S}
+    if link:
+        date["l"] = link
+    corp = _b64(json.dumps(date, separators=(",", ":")).encode())
     return f"{corp}.{_semn(corp)}"
 
 
 def verifica_bilet(b: str, sid: str) -> dict:
-    """Conținutul biletului ({s, e, r, x}); ridică BiletInvalid dacă nu e bun pentru ședință."""
+    """Conținutul biletului ({s, i, r, x, l}); ridică BiletInvalid dacă nu e bun pentru ședință."""
     try:
         corp, semn = (b or "").split(".", 1)
         if not hmac.compare_digest(semn, _semn(corp)):
@@ -133,7 +209,8 @@ def verifica_bilet(b: str, sid: str) -> dict:
 def _fir(sid: str) -> dict:
     f = _fire.get(sid)
     if f is None:
-        f = {"limbi": {}, "active": [], "stare": "live", "ultim_gazda": None, "prezenta": {}, "atins": _acum()}
+        f = {"limbi": {}, "active": [], "stare": "live", "ultim_gazda": None, "prezenta": {}, "scosi": set(),
+             "nr": 0, "atins": _acum()}
         _fire[sid] = f
     return f
 
@@ -176,19 +253,15 @@ def cerute(s: dict) -> list[str]:
     f = _fire.get(s["id"])
     if not f:
         return []
-    return sorted({p["limba"] for e, p in f["prezenta"].items()
-                   if t - p["ultim"] <= PREZENT_S and e_invitat(s, e)})
+    return sorted({p["limba"] for p in f["prezenta"].values() if p["limba"] in LIMBI and t - p["ultim"] <= PREZENT_S})
 
 
 def stare_invitati(s: dict) -> list[dict]:
+    """Invitații de acum, în ordinea intrării; cei plecați rămân o vreme, ca „deconectați”."""
     t = _acum()
     prezenta = (_fire.get(s["id"]) or {}).get("prezenta", {})
-    rez = []
-    for i in lista(s):
-        p = prezenta.get(i["email"])
-        rez.append({"email": i["email"], "conectat": bool(p) and t - p["ultim"] <= PREZENT_S,
-                    "limba": p["limba"] if p else ""})
-    return rez
+    return [{"id": i, "nume": p["nume"], "limba": p["limba"], "conectat": t - p["ultim"] <= PREZENT_S}
+            for i, p in prezenta.items() if t - p["ultim"] <= UITA_INVITAT_S]
 
 
 def primeste(s: dict, stare: str, limbi: dict) -> dict:
@@ -233,26 +306,34 @@ def raspuns_gazda(s: dict) -> dict:
 
 
 def _stare(s: dict, f: dict) -> str:
-    if s["stare"] in ("procesare", "finala"):
+    if incheiata(s):
         return "incheiata"
     if s["stare"] != "live":
         return "asteptare"
     return f["stare"]
 
 
-def citeste(s: dict, email: str, limba: str, dupa: int) -> dict:
+def gol(s: dict | None, limba: str, stare: str, ver: int = 0) -> dict:
+    """Ce vede invitatul când nu are ce citi: ședința încheiată sau încă neadusă înapoi în memorie."""
+    return {"stare": stare, "gazda_activa": False, "pornita": False, "limba": limba, "linii": [],
+            "deschis": None, "ver": ver, "titlu": titlu(s) if s else ""}
+
+
+def citeste(s: dict, id_: str, limba: str, dupa: int) -> dict:
     """Ce vede invitatul pe limba lui: frazele schimbate după versiunea `dupa`, de când a intrat."""
     t = _acum()
     f = _fir(s["id"])
     f["atins"] = t
-    email = curata_email(email)
-    p = f["prezenta"].setdefault(email, {"limba": limba, "ultim": t, "intrare": {}})
+    p = f["prezenta"].get(id_) or _intrare_noua(f, id_, t)
     p["limba"], p["ultim"] = limba, t
     fl = f["limbi"].get(limba)
     if limba not in p["intrare"]:
         # textul de dinainte nu se arată: invitatul vede de când a intrat pe limba asta
         p["intrare"][limba] = fl["max_k"] if fl else 0
     intrare = p["intrare"][limba]
+    ver = fl["ver"] if fl else 0
+    if dupa > ver:  # serverul a repornit, iar firul a luat-o de la capăt
+        dupa = 0
     stare = _stare(s, f)
     gazda_activa = f["ultim_gazda"] is not None and t - f["ultim_gazda"] <= GAZDA_TACUTA_S
     linii, deschis = [], None
@@ -263,12 +344,15 @@ def citeste(s: dict, email: str, limba: str, dupa: int) -> dict:
     return {
         "stare": stare, "gazda_activa": gazda_activa, "limba": limba,
         "pornita": stare in ("live", "pauza") and gazda_activa and limba in f["active"],
-        "linii": linii, "deschis": deschis, "ver": fl["ver"] if fl else 0, "titlu": titlu(s),
+        "linii": linii, "deschis": deschis, "ver": ver, "titlu": titlu(s),
     }
 
 
-def incheie(sid: str) -> None:
-    """Ședința s-a încheiat: frazele invitaților ies din memorie."""
-    f = _fire.get(sid)
+def incheie(s: dict) -> None:
+    """Ședința s-a încheiat: linkul dispare, iar frazele și invitații ies din memorie."""
+    s["link"] = None
+    s.pop("invitati", None)
+    f = _fire.get(s["id"])
     if f:
         f["limbi"], f["active"] = {}, []
+    _goleste_invitatii(s["id"])

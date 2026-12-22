@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/lib/auth";
-import { PAGINA_INVITAT, eInvitat, poateFolosi, useAcces } from "@/lib/acces";
+import { poateFolosi, useAcces } from "@/lib/acces";
 
 // `modul` = skill-ul de care ține pagina; meniul arată doar ce permite grupul utilizatorului
 const items: { href: string; icon: string; label: string; modul?: string }[] = [
@@ -10,7 +10,6 @@ const items: { href: string; icon: string; label: string; modul?: string }[] = [
   { href: "/minuta", icon: "📝", label: "Minută", modul: "minuta" },
   { href: "/asistent-minuta", icon: "🎙️", label: "Asistent Minută 1.2", modul: "asistent-minuta" },
   { href: "/asistent-minuta/prototip", icon: "🧩", label: "Asistent Minută 1.0", modul: "asistent-minuta" },
-  { href: "/traducere-live", icon: "🌐", label: "Traducere live", modul: "traducere-live" },
   { href: "/mockup", icon: "🎨", label: "Mockup", modul: "mockup" },
   { href: "/scenarii", icon: "🧪", label: "Scenarii", modul: "scenarii" },
   { href: "/scop-core", icon: "📄", label: "Scop CORE", modul: "scop-core" },
@@ -48,13 +47,11 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { acces, eroare } = useAcces();
   // dacă accesul nu poate fi aflat (server pornind), arătăm tot — serverul verifică oricum
-  // un invitat (grupul „Invitați”) vede doar modulele grupului: fără Acasă, Repository și Invită
-  const invitat = eInvitat(acces);
-  const vizibile = items.filter((it) => (it.modul ? !!eroare || poateFolosi(acces, it.modul) : !invitat));
+  const vizibile = items.filter((it) => !it.modul || !!eroare || poateFolosi(acces, it.modul));
 
   return (
     <aside className="w-[180px] bg-[#18257f] flex flex-col py-5 shrink-0">
-      <Link href={invitat ? PAGINA_INVITAT : "/dashboard"} className="px-4 mb-5 block">
+      <Link href="/dashboard" className="px-4 mb-5 block">
         <span className="text-white font-extrabold italic tracking-wide text-[15px]">
           AI&nbsp;Tools
         </span>
@@ -83,14 +80,12 @@ export default function Sidebar() {
           active={pathname === "/grupuri"}
         />
       )}
-      {!invitat && (
-        <NavLink
-          href="/invite"
-          icon="👤"
-          label="Invită"
-          active={pathname === "/invite"}
-        />
-      )}
+      <NavLink
+        href="/invite"
+        icon="👤"
+        label="Invită"
+        active={pathname === "/invite"}
+      />
       <NavLink
         href="/account"
         icon="⚙️"

@@ -6,7 +6,7 @@
 //  - un flux de care nu mai are nevoie nimeni un minut se închide. Contează limbile, nu oamenii.
 // Ce alege gazda nu schimbă limba invitaților și invers: când gazda își schimbă traducerea, limba
 // veche trece pe un flux propriu, iar cea nouă se ia de acum din fluxul gazdei.
-// Frazele pleacă la server la ~1 s, direct (vezi fir.ts), doar cât ședința are invitați.
+// Frazele pleacă la server la ~1 s, direct (vezi fir.ts), doar cât linkul invitaților e deschis.
 import { EroareFir, fir } from "./fir";
 import { Asamblor } from "./segmente";
 import { FluxTranscriere, type CheieSoniox, type StareFlux } from "./soniox";
@@ -86,7 +86,7 @@ export class FireInvitati {
 
   // ── comenzile paginii ─────────────────────────────────────────────────
 
-  /** Trimiterea are rost doar cât ședința are invitați. Fără ei, fluxurile proprii se închid. */
+  /** Trimiterea are rost doar cât linkul invitaților e deschis. Fără el, fluxurile proprii se închid. */
   seteazaActiv(activ: boolean): void {
     if (this.oprit || activ === this.activ) return;
     this.activ = activ;

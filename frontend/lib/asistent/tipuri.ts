@@ -188,13 +188,16 @@ export type Sesiune = {
   vorbitori_lista: Vorbitor[];
   cost_public: Cost;
   final_date?: Final | null;
-  /** Invitații: văd doar traducerea live, fiecare în limba lui. */
-  invitati?: { email: string; adaugat: string }[];
+  /** Linkul invitaților (văd doar traducerea live, fiecare în limba lui), cât ședința e live. */
+  link?: LinkInvitati | null;
 };
 
-/** Un invitat, cum îl vede gazda: conectat acum și în ce limbă citește. */
-export type Invitat = { email: string; conectat: boolean; limba: string; are_acces?: boolean };
-export type ListaInvitati = { invitati: Invitat[]; link: string };
+/** Linkul invitaților: cine îl are intră fără cont, doar la traducerea live. */
+export type LinkInvitati = { cod: string; creat: string };
+
+/** Un invitat, cum îl vede gazda: numele dat de el, dacă e conectat acum și în ce limbă citește. */
+export type Invitat = { id: string; nume: string; conectat: boolean; limba: string };
+export type StareInvitati = { link: LinkInvitati | null; invitati: Invitat[] };
 
 /** O frază din firul unei limbi, cum o văd invitații: originalul, traducerea și limba vorbirii. */
 export type LinieFir = { k: number; text: string; trad: string; limba: string; ms: number };
