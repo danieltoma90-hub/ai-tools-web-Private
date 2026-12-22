@@ -24,9 +24,10 @@ export default function Transcriere(p: Props) {
   const [lipit, setLipit] = useState(true);
   const titluri = Object.fromEntries(p.agenda.map((t) => [t.id, t.titlu]));
 
+  // coboară și când sosește traducerea: vine după original, adesea în liniște, și lungește rândul
   useEffect(() => {
     if (lipit && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [p.segmente.length, p.deschis?.text, p.provizoriu.text, lipit]);
+  }, [p.segmente, p.deschis, p.provizoriu.text, lipit]);
 
   useEffect(() => {
     if (p.focus === null || !ref.current) return;
