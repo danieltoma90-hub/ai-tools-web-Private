@@ -4,8 +4,12 @@ import { inviteUserAction } from "@/app/actions/invite";
 const ERRORS: Record<string, string> = {
   exists: "Un utilizator cu acest email există deja.",
   domain: "Doar adresele @totalsoft.ro pot fi invitate.",
+  sesiune: "Sesiunea a expirat. Reîncarcă pagina sau autentifică-te din nou.",
+  interzis: "Doar colegii cu cont @totalsoft.ro pot trimite invitații.",
   server_error: "Eroare de server. Încearcă din nou.",
 };
+// codurile pe care le pune acțiunea pe eroare (app/actions/invite.ts)
+const CODURI = new Set(["sesiune", "interzis", "domain"]);
 
 export default async function InvitePage({
   searchParams,
@@ -24,10 +28,10 @@ export default async function InvitePage({
       await inviteUserAction(email);
     } catch (e) {
       const msg = e instanceof Error ? e.message.toLowerCase() : "";
-      errorCode = msg.includes("already") || msg.includes("exists")
+      errorCode = CODURI.has(msg)
+        ? msg
+        : msg.includes("already") || msg.includes("exists")
         ? "exists"
-        : msg.includes("totalsoft")
-        ? "domain"
         : "server_error";
     }
     if (errorCode) {
