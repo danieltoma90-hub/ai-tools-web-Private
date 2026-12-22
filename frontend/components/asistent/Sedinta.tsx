@@ -270,7 +270,9 @@ export default function Sedinta(p: Props) {
 
   const pornesteRulare = useCallback(() => {
     const x = r.current;
-    if (!x.captura) return;
+    // în pauză nu se înregistrează (nici când motorul termină de pornit după ce s-a apăsat Pauză,
+    // nici la rotirea de 2 ore), iar o înregistrare pornită nu se dublează
+    if (!x.captura || x.inPauza || x.captura.inregistreaza) return;
     const nr = Math.max(0, ...x.rulari.map((y) => y.r)) + 1;
     x.rulare = { r: nr, parte: 0, start: Math.round(x.ceasAudio), bucati: [] };
     x.rulari.push({ r: nr, start_ms: x.rulare.start });
@@ -389,6 +391,7 @@ export default function Sedinta(p: Props) {
       });
       fi.limbaPrincipala(x.tinta);
       fi.seteazaActiv(x.linkDeschis);
+      if (x.inPauza) fi.pauza(true);
       x.fi = fi;
       captura.onPcm = (pcm) => {
         const ms = x.ceasAudio;
@@ -409,6 +412,8 @@ export default function Sedinta(p: Props) {
       };
       const limbi = [limba, ...LIMBI.filter((l) => l !== limba)];
       await flux.porneste({ ...cheie.config, language_hints: limbi });
+      // Pauză apăsat cât pornea motorul: fluxul rămâne în pauză, iar înregistrarea nu pornește
+      if (x.inPauza) void flux.pauza(true);
       pornesteRulare();
     },
     [sid, limba, adaugaSegment, pornesteRulare]
@@ -562,13 +567,14 @@ export default function Sedinta(p: Props) {
         x.inPauza = true;
         setPauza(true);
         if (x.rotire) clearTimeout(x.rotire);
-        // de aici nu mai pleacă sunet; Soniox încheie întâi vorbirea rămasă, ca fraza din clipa
-        // pauzei să se închidă întreagă, cu traducerea ei
+        // de aici nu mai pleacă sunet și nu se mai înregistrează nimic; Soniox încheie întâi
+        // vorbirea deja primită, ca fraza din clipa pauzei să se închidă întreagă, cu traducerea ei
         x.captura.pauza(true);
+        const inregistrareOprita = x.captura.opresteInregistrarea();
         x.fi?.pauza(true);
         await x.flux?.pauza(true);
         x.asamblor?.inchide();
-        await x.captura.opresteInregistrarea();
+        await inregistrareOprita;
         eveniment("pauza");
       } else {
         x.inPauza = false;

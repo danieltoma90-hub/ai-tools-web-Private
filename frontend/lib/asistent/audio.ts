@@ -93,6 +93,11 @@ export class Captura {
     this.nod?.port.postMessage({ pauza: p });
   }
 
+  /** Înregistrarea rulează acum. */
+  get inregistreaza(): boolean {
+    return !!this.rec && this.rec.state !== "inactive";
+  }
+
   /** Înregistrarea, în bucăți de `bucataMs` (Opus în WebM, ~32 kbit/s ≈ 14 MB pe oră). */
   pornesteInregistrarea(bucataMs: number, onBucata: (b: Blob) => void) {
     if (!this.dest) return;
