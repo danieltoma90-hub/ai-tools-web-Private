@@ -101,6 +101,7 @@ export default function Sedinta(p: Props) {
   const [subiectNou, setSubiectNou] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [areCaptura, setAreCaptura] = useState(!!p.captura);
+  const [reiau, setReiau] = useState(false);
   const [link, setLink] = useState<LinkInvitati | null>(s0.link ?? null);
   const [invitati, setInvitati] = useState<Invitat[]>([]);
   const [fluxuriInvitati, setFluxuriInvitati] = useState<FluxInvitati[]>([]);
@@ -141,6 +142,10 @@ export default function Sedinta(p: Props) {
     linkDeschis: !!s0.link,
     /** Limba vorbită acum, pentru fluxurile invitaților (care rulează în afara randării). */
     limbaVorbita: s0.setari.limba_start as string,
+    /** Pauza, ținută aici ca un al doilea clic să vadă starea înainte de randare. */
+    inPauza: false,
+    /** Pauza sau reluarea e în curs (pauza așteaptă ca Soniox să încheie fraza). */
+    comutare: false,
   });
   // reluarea înregistrării la fiecare 2 ore (vezi ROTIRE_MS); funcția e definită mai jos
   const rulareNoua = useRef<() => void>(() => {});
@@ -550,28 +555,44 @@ export default function Sedinta(p: Props) {
 
   const comutaPauza = useCallback(async () => {
     const x = r.current;
-    if (!x.captura) return;
-    if (!pauza) {
-      if (x.rotire) clearTimeout(x.rotire);
-      x.captura.pauza(true);
-      x.flux?.pauza(true);
-      x.fi?.pauza(true);
-      x.asamblor?.inchide();
-      await x.captura.opresteInregistrarea();
-      setPauza(true);
-      eveniment("pauza");
-    } else {
-      x.ceasAudio = timp();
-      x.captura.pauza(false);
-      x.flux?.pauza(false);
-      x.fi?.pauza(false);
-      pornesteRulare();
-      setPauza(false);
-      eveniment("reluare");
+    if (!x.captura || x.comutare) return;
+    x.comutare = true;
+    try {
+      if (!x.inPauza) {
+        x.inPauza = true;
+        setPauza(true);
+        if (x.rotire) clearTimeout(x.rotire);
+        // de aici nu mai pleacă sunet; Soniox încheie întâi vorbirea rămasă, ca fraza din clipa
+        // pauzei să se închidă întreagă, cu traducerea ei
+        x.captura.pauza(true);
+        x.fi?.pauza(true);
+        await x.flux?.pauza(true);
+        x.asamblor?.inchide();
+        await x.captura.opresteInregistrarea();
+        eveniment("pauza");
+      } else {
+        x.inPauza = false;
+        x.ceasAudio = timp();
+        void x.flux?.pauza(false);
+        x.fi?.pauza(false);
+        x.captura.pauza(false);
+        pornesteRulare();
+        setPauza(false);
+        eveniment("reluare");
+      }
+    } finally {
+      x.comutare = false;
     }
-  }, [pauza, eveniment, timp, pornesteRulare]);
+  }, [eveniment, timp, pornesteRulare]);
 
   const reiaDupaReincarcare = useCallback(async () => {
+    const x = r.current;
+    // un singur motor pe pagină: un al doilea clic, cât pornește primul, ar deschide încă un flux
+    // spre Soniox, cu rândurile dublate, alt cod pentru același vorbitor și sunet care nu se oprește
+    // la pauză
+    if (x.pornit) return;
+    x.pornit = true;
+    setReiau(true);
     const captura = new Captura();
     try {
       const rez = await captura.porneste(s0.setari.surse);
@@ -579,8 +600,14 @@ export default function Sedinta(p: Props) {
       setAvertizari(rez.avertizari);
       await pornesteMotorul(captura);
     } catch (e) {
+      await x.flux?.opreste();
+      await x.fi?.opreste();
       await captura.opreste();
+      x.pornit = false;
+      setAreCaptura(false);
       setStareFlux({ stare: "eroare", mesaj: e instanceof Error ? e.message : "Nu s-a putut relua" });
+    } finally {
+      setReiau(false);
     }
   }, [s0.setari.surse, pornesteMotorul]);
 
@@ -680,6 +707,7 @@ export default function Sedinta(p: Props) {
           <span className={`w-2.5 h-2.5 rounded-full ${pauza ? "bg-amber-400" : stareFlux.stare === "live" || stareFlux.stare === "redare" ? "bg-red-500 animate-pulse" : "bg-slate-300"}`} />
           <span className="font-bold tabular-nums text-[#1e3a5f]">{hms(ceas)}</span>
           {p.mod === "reda" && <span className="text-[11px] text-slate-500">redare</span>}
+          {pauza && <span className="text-[11px] font-semibold text-amber-700">în pauză · sunetul nu se mai trimite</span>}
         </div>
         <div className="text-xs text-slate-600 min-w-0">
           <b>{s0.partener.nume}</b> · {s0.subiect || "fără subiect"}
@@ -768,8 +796,8 @@ export default function Sedinta(p: Props) {
       {p.mod === "live" && !areCaptura && !incheiere && (
         <Mesaj ton="atentie">
           Ședința e în curs, dar sunetul s-a oprit când s-a reîncărcat pagina. Transcrierea de până acum e salvată.{" "}
-          <button type="button" className="underline font-semibold" onClick={() => void reiaDupaReincarcare()}>
-            ▶ Reia înregistrarea
+          <button type="button" className="underline font-semibold disabled:no-underline disabled:opacity-70" disabled={reiau} onClick={() => void reiaDupaReincarcare()}>
+            {reiau ? "Pornesc înregistrarea…" : "▶ Reia înregistrarea"}
           </button>
         </Mesaj>
       )}

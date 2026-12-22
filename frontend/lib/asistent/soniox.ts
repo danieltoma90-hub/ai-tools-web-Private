@@ -6,7 +6,8 @@
 //    vorbea în același timp; ce nu se leagă primește cod nou (în listă apare „Unește cu Vn”);
 //  - la o cădere de rețea sau la limita de 300 de minute, fluxul se redeschide singur, iar
 //    ultimele secunde se retrimit dintr-un tampon, ca să nu rămână goluri;
-//  - la pauză nu se trimite sunet, doar „keepalive”.
+//  - la pauză nu se trimite sunet, doar „keepalive”; vorbirea rămasă provizorie se încheie întâi
+//    cu „finalize”, ca fraza din clipa pauzei să vină întreagă.
 import type { TokenSesiune } from "./segmente";
 
 type TokenRT = {
@@ -55,6 +56,10 @@ const SUPRAPUNERE_MS = 3000;
 const LIMITA_CONEXIUNE_MS = 290 * 60_000;
 const INEL_MS = 30_000;
 const BUCATA_MS = 100;
+/** Liniștea dinaintea lui „finalize” (Soniox cere ~200 ms, altfel scade precizia), în bucăți de 100 ms. */
+const LINISTE_FINALIZARE = 3;
+/** Cât așteaptă pauza marcajul „<fin>” înainte să închidă fraza oricum. */
+const FINALIZARE_MS = 2500;
 
 export class FluxTranscriere {
   private cons: Conexiune[] = [];
@@ -69,6 +74,8 @@ export class FluxTranscriere {
   private ceas: ReturnType<typeof setInterval> | null = null;
   private ultimFinalMs = 0;
   private incercari = 0;
+  /** Pauza care așteaptă „<fin>” după „finalize”. */
+  private laFin: (() => void) | null = null;
   secundeLive = 0;
   secundeTraducere = 0;
 
@@ -113,7 +120,7 @@ export class FluxTranscriere {
 
   /** O bucată de 100 ms de PCM 16 kHz mono, cu ora ei din ședință. */
   trimite(pcm: Int16Array, ms: number): void {
-    if (this.oprit) return;
+    if (this.oprit || this.inPauza) return;
     this.inel.push({ ms, pcm });
     while (this.inel.length && this.inel[0].ms < ms - INEL_MS) this.inel.shift();
     this.secundeLive += BUCATA_MS / 1000;
@@ -132,12 +139,33 @@ export class FluxTranscriere {
     }
   }
 
-  pauza(p: boolean): void {
+  /**
+   * La pauză nu mai pleacă sunet. Soniox încheie întâi vorbirea rămasă provizorie (puțină liniște,
+   * apoi „finalize”), ca fraza din clipa pauzei să vină întreagă, cu traducerea ei, acum și nu după
+   * reluare. Se împlinește când vine „<fin>” sau după FINALIZARE_MS.
+   */
+  pauza(p: boolean): Promise<void> {
     this.inPauza = p;
+    this.laFin?.();
+    const c = this.primar();
+    if (!p || !c?.ws || !c.deschisa || c.ws.readyState !== WebSocket.OPEN) return Promise.resolve();
+    const ms = this.opt.timp();
+    for (let i = 0; i < LINISTE_FINALIZARE; i++) this.trimiteLa(c, new Int16Array(BUCATA_MS * 16), ms + i * BUCATA_MS);
+    c.ws.send(JSON.stringify({ type: "finalize" }));
+    return new Promise((ok) => {
+      const gata = () => {
+        clearTimeout(ceas);
+        if (this.laFin === gata) this.laFin = null;
+        ok();
+      };
+      const ceas = setTimeout(gata, FINALIZARE_MS);
+      this.laFin = gata;
+    });
   }
 
   async opreste(): Promise<void> {
     this.oprit = true;
+    this.laFin?.();
     if (this.ceas) clearInterval(this.ceas);
     this.ceas = null;
     await Promise.all(
@@ -355,6 +383,11 @@ export class FluxTranscriere {
         continue;
       }
       trimiteBucata();
+      if (t.text.trim() === "<fin>") {
+        // „finalize” s-a încheiat: tot ce era provizoriu a venit deja, final, în acest șir
+        if (c === this.primar()) this.laFin?.();
+        continue;
+      }
       if (!t.is_final) {
         provizorii.push(t);
         continue;

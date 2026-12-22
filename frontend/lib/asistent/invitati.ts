@@ -158,9 +158,12 @@ export class FireInvitati {
   pauza(p: boolean): void {
     this.inPauza = p;
     for (const f of this.fire.values()) {
-      if (!f.propriu) continue;
-      f.propriu.flux.pauza(p);
-      if (p) f.propriu.asamblor.inchide();
+      const prop = f.propriu;
+      if (!prop) continue;
+      // ca la gazdă: fraza se închide după ce Soniox a încheiat vorbirea rămasă
+      void prop.flux.pauza(p).then(() => {
+        if (p && this.inPauza && f.propriu === prop) prop.asamblor.inchide();
+      });
     }
     this.ultimaTrimitere = 0; // invitații află imediat
   }
@@ -323,7 +326,7 @@ export class FireInvitati {
       prima = await this.opt.cheie(f.limba);
       if (this.oprit || f.propriu !== p) return; // închis între timp
       await p.flux.porneste({ ...prima.config, language_hints: this.opt.hints() });
-      if (this.inPauza) p.flux.pauza(true);
+      if (this.inPauza) void p.flux.pauza(true);
     } catch {
       if (f.propriu === p) {
         f.propriu = null;
