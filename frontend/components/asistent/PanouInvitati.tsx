@@ -1,12 +1,15 @@
 "use client";
 // Invitații ședinței: oameni fără cont care văd doar traducerea live, fiecare în limba aleasă de el.
-// Gazda deschide linkul de aici și îl dă celor invitați (chatul ședinței, email, un mesaj). Cine îl are
-// intră cu un nume (opțional) și își alege limba; ce aleg ei nu schimbă ce vede gazda și invers.
-// Linkul ține cât ține ședința: „Link nou” îi scoate pe cei intrați cu cel vechi, „Oprește” îl închide,
-// iar la încheiere dispare. Despre invitați nu se păstrează nimic după ședință.
+// Gazda le scrie adresele de email, iar pagina îi deschide Outlook cu invitația gata scrisă (linkul și
+// câte un rând în română, engleză și turcă); sau copiază linkul și îl dă cum vrea (chatul ședinței, un
+// mesaj). Cine are linkul intră cu un nume (opțional) și își alege limba; ce aleg ei nu schimbă ce vede
+// gazda și invers. Linkul ține cât ține ședința: „Link nou” îi scoate pe cei intrați cu cel vechi,
+// „Oprește” îl închide, iar la încheiere dispare. Despre invitați nu se păstrează nimic după ședință,
+// iar adresele de email nu ajung deloc la server.
 import { useState } from "react";
 import { api } from "@/lib/asistent/api";
 import type { FluxInvitati } from "@/lib/asistent/invitati";
+import { adresaMailto, adreseEmail, deschideEmail, invitatieEmail, MAX_ADRESE } from "@/lib/asistent/invitatieEmail";
 import { NUME_LIMBA, type Invitat, type LinkInvitati, type StareInvitati } from "@/lib/asistent/tipuri";
 import { Buton, Eticheta, Mesaj } from "./ui";
 
@@ -19,11 +22,18 @@ export function adresaLink(sid: string, link: LinkInvitati): string {
   return `${origine}/live#s=${encodeURIComponent(sid)}&c=${encodeURIComponent(link.cod)}`;
 }
 
+/** „o adresă”, „2 adrese”, „20 de adrese” */
+function cateAdrese(n: number): string {
+  return n === 1 ? "o adresă" : n < 20 ? `${n} adrese` : `${n} de adrese`;
+}
+
 export default function PanouInvitati({
   sid,
   link,
   invitati,
   fluxuri,
+  partener,
+  subiect,
   onSchimbat,
   onInchide,
 }: {
@@ -31,6 +41,8 @@ export default function PanouInvitati({
   link: LinkInvitati | null;
   invitati: Invitat[];
   fluxuri: FluxInvitati[];
+  partener: string;
+  subiect: string;
   onSchimbat: (stare: Partial<StareInvitati>) => void;
   onInchide: () => void;
 }) {
@@ -39,8 +51,49 @@ export default function PanouInvitati({
   const [copiat, setCopiat] = useState(false);
   const [confirma, setConfirma] = useState<"" | "nou" | "opreste">("");
   const [scos, setScos] = useState("");
+  const [adrese, setAdrese] = useState("");
+  const [trimis, setTrimis] = useState("");
   const adresa = link ? adresaLink(sid, link) : "";
   const proprii = fluxuri.filter((f) => f.sursa === "propriu");
+  const lista = adreseEmail(adrese);
+  const preaMulte = lista.bune.length > MAX_ADRESE;
+  const potTrimite = lista.bune.length > 0 && !lista.gresite.length && !preaMulte && !lucreaza;
+
+  // Outlook se deschide cu invitația gata scrisă; dacă linkul nu e încă deschis, îl deschidem întâi
+  async function trimiteEmail() {
+    if (!potTrimite) return;
+    setEroare("");
+    setTrimis("");
+    setScos("");
+    let l = link;
+    if (!l) {
+      setLucreaza(true);
+      try {
+        const st = await api.deschideLink(sid);
+        onSchimbat(st);
+        l = st.link;
+      } catch (err) {
+        setEroare(err instanceof Error ? err.message : "Linkul nu s-a putut deschide.");
+        return;
+      } finally {
+        setLucreaza(false);
+      }
+      if (!l) {
+        setEroare("Linkul nu s-a putut deschide.");
+        return;
+      }
+      // browserul deschide aplicația de email doar la câteva secunde după clic: dacă serverul a
+      // răspuns greu, încă un clic o deschide
+      if (navigator.userActivation && !navigator.userActivation.isActive) {
+        setTrimis("Linkul e deschis. Apasă din nou „Trimite invitația” ca să se deschidă Outlook.");
+        return;
+      }
+    }
+    deschideEmail(adresaMailto(lista.bune, invitatieEmail({ link: adresaLink(sid, l), partener, subiect })));
+    setTrimis(
+      `Am deschis Outlook cu invitația pentru ${cateAdrese(lista.bune.length)}: o trimiți de acolo. Dacă nu s-a deschis nimic, copiază linkul de mai jos și trimite-l tu.`
+    );
+  }
 
   async function ruleaza(lucrare: () => Promise<Partial<StareInvitati>>, mesajEroare: string) {
     setLucreaza(true);
@@ -81,6 +134,49 @@ export default function PanouInvitati({
         <button type="button" onClick={onInchide} className="text-slate-400 hover:text-slate-700 text-sm" aria-label="Închide">
           ✕
         </button>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="adrese-invitati" className="text-[11px] font-semibold text-slate-600">
+          Invită pe email
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="adrese-invitati"
+            type="text"
+            inputMode="email"
+            autoComplete="off"
+            spellCheck={false}
+            value={adrese}
+            onChange={(e) => {
+              setAdrese(e.target.value);
+              setTrimis("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void trimiteEmail();
+              }
+            }}
+            placeholder="ion@firma.ro; ayse@firma.com.tr"
+            className="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-[#18257f]"
+          />
+          <Buton mic tip="primar" disabled={!potTrimite} onClick={() => void trimiteEmail()}>
+            ✉️ Trimite invitația
+          </Buton>
+        </div>
+        {lista.gresite.length > 0 && (
+          <span className="text-[11px] text-amber-700">Nu sunt adrese întregi: {lista.gresite.join(", ")}</span>
+        )}
+        {preaMulte && <span className="text-[11px] text-amber-700">Cel mult {MAX_ADRESE} de adrese odată: atâția invitați încap.</span>}
+        {trimis ? (
+          <Mesaj ton="ok">{trimis}</Mesaj>
+        ) : (
+          <span className="text-[11px] text-slate-500 leading-relaxed">
+            Se deschide Outlook cu invitația gata scrisă (linkul și câte un rând în română, engleză și turcă); o
+            trimiți tu de acolo. Adresele nu se salvează nicăieri.
+          </span>
+        )}
       </div>
 
       {!link ? (

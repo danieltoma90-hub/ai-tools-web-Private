@@ -1094,7 +1094,7 @@ export default function Sedinta(p: Props) {
                 mic
                 tip={panouInvitati ? "secundar" : "tertiar"}
                 onClick={() => setPanouInvitati((v) => !v)}
-                titlu="Oameni fără cont care văd doar traducerea live, fiecare în limba lui, cu linkul ședinței"
+                titlu="Invită pe email sau cu linkul ședinței oameni fără cont, care văd doar traducerea live, fiecare în limba lui"
               >
                 👥 Invitați
                 {link && ` · ${invitati.filter((i) => i.conectat).length}`}
@@ -1105,6 +1105,8 @@ export default function Sedinta(p: Props) {
                   link={link}
                   invitati={invitati}
                   fluxuri={fluxuriInvitati}
+                  partener={s0.partener.nume}
+                  subiect={s0.subiect}
                   onSchimbat={schimbaInvitatii}
                   onInchide={() => setPanouInvitati(false)}
                 />
