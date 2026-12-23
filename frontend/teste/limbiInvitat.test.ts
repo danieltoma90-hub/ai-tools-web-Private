@@ -4,7 +4,8 @@
 // Rulare: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aDouaLimba, alegeInColoana, limbiCerute } from "../lib/asistent/limbiInvitat.ts";
+import { aDouaLimba, alegeInColoana, cuRaspuns, limbiCerute, type DateLimba, type FireLimbi } from "../lib/asistent/limbiInvitat.ts";
+import type { LinieFir } from "../lib/asistent/tipuri.ts";
 
 test("a doua coloană: limba de data trecută, dacă diferă de prima", () => {
   assert.equal(aDouaLimba("tr", "ro"), "ro");
@@ -38,4 +39,31 @@ test("limbile cerute serverului: prima, iar cu două coloane și a doua, în ord
   assert.deepEqual(limbiCerute(["tr", "en"], false), ["tr"]);
   assert.deepEqual(limbiCerute(["tr", "en"], true), ["tr", "en"]);
   assert.deepEqual(limbiCerute(["en", "tr"], true), ["en", "tr"]);
+});
+
+// ── ce arată coloanele după răspunsul unei limbi ───────────────────────────
+
+const linie = (k: number, text: string): LinieFir => ({ k, ms: k * 1000, text, trad: "", limba: "" });
+const coloane = (): FireLimbi => ({
+  tr: { linii: [linie(1, "merhaba")], deschis: { text: "devam ediyor", trad: "", limba: "" }, pornita: true },
+  en: { linii: [linie(1, "hello")], deschis: { text: "still talking", trad: "", limba: "" }, pornita: true },
+});
+
+test("răspunsul unei limbi îi schimbă doar coloana ei; o limbă care nu mai e pe ecran dispare", () => {
+  const v = coloane();
+  const nou: DateLimba = { linii: [linie(1, "merhaba"), linie(2, "nasılsın")], deschis: null, pornita: true };
+  const dupa = cuRaspuns(v, ["tr", "en"], "tr", nou, false);
+  assert.equal(dupa.tr, nou);
+  assert.equal(dupa.en, v.en); // cealaltă coloană rămâne cum era, cu fraza ei deschisă
+  assert.deepEqual(Object.keys(cuRaspuns(v, ["tr"], "tr", nou, false)), ["tr"]);
+});
+
+test("la încheiere, fraza deschisă dispare din ambele coloane, iar textul rămâne", () => {
+  // răspunsul „încheiată” vine pentru o singură coloană: citirea celeilalte se oprește odată cu el
+  const v = coloane();
+  const sfarsit: DateLimba = { linii: v.tr!.linii, deschis: null, pornita: false };
+  const dupa = cuRaspuns(v, ["tr", "en"], "tr", sfarsit, true);
+  assert.equal(dupa.tr?.deschis, null);
+  assert.equal(dupa.en?.deschis, null);
+  assert.deepEqual(dupa.en?.linii, v.en!.linii);
 });

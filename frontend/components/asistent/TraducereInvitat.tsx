@@ -1,20 +1,29 @@
 "use client";
 // Traducere live pentru invitați: pagina deschisă din linkul ședinței (/live#s=<ședința>&c=<cod>), fără
-// cont. Invitatul își scrie numele (opțional), își alege limba și vede frazele traduse în ea, la o
-// secundă-două după gazdă. Cu „două limbi” pagina se împarte în două coloane, fiecare cu limba ei (de
-// exemplu turca pentru un coleg și engleza pentru altul); pe telefon coloanele stau una sub alta. Nu
-// vede asistentul, agenda sau minuta, iar alegerea lui nu schimbă ce văd ceilalți. Pagina vorbește în
-// limba primei coloane, iar fiecare coloană în limba ei: invitații pot fi din Turcia sau de oriunde.
+// cont. Invitatul își scrie numele (opțional), își alege limba și vede frazele traduse în ea imediat ce
+// le trimite gazda (citirea așteaptă pe server). Cu „două limbi” pagina se împarte în două coloane,
+// fiecare cu limba ei (de exemplu turca pentru un coleg și engleza pentru altul); pe telefon coloanele
+// stau una sub alta. Nu vede asistentul, agenda sau minuta, iar alegerea lui nu schimbă ce văd ceilalți.
+// Pagina vorbește în limba primei coloane, iar fiecare coloană în limba ei: invitații pot fi din Turcia
+// sau de oriunde.
 // Pe server nu rămâne nimic despre invitat după ședință; numele și id-ul primit stau doar în tab
 // (sessionStorage), ca o reîncărcare a paginii să nu ceară din nou numele. Limbile alese și „două
 // limbi” le ține minte dispozitivul (localStorage).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Bifa, Buton, Comutator, Mesaj } from "@/components/asistent/ui";
+import { pornesteCitirea, type Pozitie } from "@/lib/asistent/citireInvitat";
 import { EroareFir, invitat, type DespreLink } from "@/lib/asistent/fir";
-import { aDouaLimba, alegeInColoana, limbiCerute } from "@/lib/asistent/limbiInvitat";
-import { LIMBI, NUME_LIMBA, hms, type DeschisFir, type Limba, type LinieFir, type RaspunsFirInvitat } from "@/lib/asistent/tipuri";
+import {
+  aDouaLimba,
+  alegeInColoana,
+  cuRaspuns,
+  faraDeschis,
+  limbiCerute,
+  type DateLimba,
+  type FireLimbi,
+} from "@/lib/asistent/limbiInvitat";
+import { LIMBI, NUME_LIMBA, hms, type Limba, type LinieFir, type RaspunsFirInvitat } from "@/lib/asistent/tipuri";
 
-const CITIRE_MS = 1000;
 const CHEIE_LIMBA = "traducere-live-limba";
 const CHEIE_LIMBA2 = "traducere-live-limba2";
 const CHEIE_DOUA = "traducere-live-doua";
@@ -416,17 +425,7 @@ function afisare(x: { text: string; trad: string; limba: string }, limba: string
   return { principal: x.trad.trim() || x.text, original: x.text, asteapta: !x.trad.trim() };
 }
 
-/** Ce citește pagina dintr-o limbă: frazele închise, fraza deschisă și dacă gazda a pornit-o. */
-type DateLimba = { linii: LinieFir[]; deschis: DeschisFir | null; pornita: boolean };
-type FireLimbi = Partial<Record<Limba, DateLimba>>;
 const FARA_LINII: LinieFir[] = [];
-
-/** La încheiere, fraza deschisă dispare din fiecare coloană; textul rămâne. */
-function faraDeschis(v: FireLimbi): FireLimbi {
-  const noi: FireLimbi = {};
-  for (const [l, d] of Object.entries(v) as [Limba, DateLimba][]) noi[l] = { ...d, deschis: null, pornita: false };
-  return noi;
-}
 
 function Traducere({
   sid,
@@ -458,8 +457,9 @@ function Traducere({
   const r = useRef({
     bilet: cine.bilet,
     id: cine.id,
-    gen: 0,
-    fire: new Map<Limba, { ver: number; linii: Map<number, LinieFir> }>(),
+    // pe limbă: frazele văzute și de unde citește mai departe
+    fire: new Map<Limba, Map<number, LinieFir>>(),
+    pozitii: new Map<Limba, Pozitie>(),
   });
   const aratate = limbiCerute(limbi, doua);
   const cheie = aratate.join(",");
@@ -473,64 +473,54 @@ function Traducere({
     if (b.titlu) setTitlu(b.titlu);
   }, [sid, cod, cine.nume]);
 
-  // citirea: o dată pe secundă, câte o cerere pentru fiecare limbă de pe ecran, cu același bilet. O
-  // limbă care rămâne pe ecran își păstrează textul; una nouă (sau adusă înapoi) începe de la zero
+  // citirea: câte o buclă pentru fiecare limbă de pe ecran, cu același bilet; fiecare citire așteaptă
+  // pe server până apare ceva nou pentru limba ei (lib/asistent/citireInvitat.ts). O limbă care rămâne
+  // pe ecran își păstrează textul; una nouă (sau adusă înapoi) începe de la zero
   useEffect(() => {
     const x = r.current;
-    const gen = ++x.gen;
     const pe = cheie.split(",") as Limba[];
-    for (const l of [...x.fire.keys()]) if (!pe.includes(l)) x.fire.delete(l);
-    for (const l of pe) if (!x.fire.has(l)) x.fire.set(l, { ver: 0, linii: new Map() });
-    let tm: ReturnType<typeof setTimeout> | null = null;
-    const urmatoarea = (ms: number) => {
-      if (x.gen === gen) tm = setTimeout(() => void citeste(), ms);
-    };
-    const citeste = async () => {
-      if (x.gen !== gen) return;
-      try {
-        if (!x.bilet) await intra();
-        const raspunsuri = await Promise.all(pe.map((l) => invitat.citeste(sid, x.bilet, l, x.fire.get(l)!.ver, pe)));
-        if (x.gen !== gen) return;
-        const noi: FireLimbi = {};
-        pe.forEach((l, i) => {
-          const f = x.fire.get(l)!;
-          const rasp = raspunsuri[i];
-          for (const linie of rasp.linii) f.linii.set(linie.k, linie);
-          f.ver = rasp.ver; // după o repornire a serverului, versiunea o ia de la capăt
-          noi[l] = { linii: [...f.linii.values()].sort((a, b) => a.k - b.k), deschis: rasp.deschis, pornita: rasp.pornita };
-        });
-        const rasp = raspunsuri[0];
-        setFire(noi);
+    for (const l of [...x.fire.keys()]) {
+      if (pe.includes(l)) continue;
+      x.fire.delete(l);
+      x.pozitii.delete(l);
+    }
+    for (const l of pe) {
+      if (x.fire.has(l)) continue;
+      x.fire.set(l, new Map());
+      x.pozitii.set(l, { ver: 0 });
+    }
+    return pornesteCitirea<Limba>({
+      limbi: pe,
+      pozitii: x.pozitii,
+      citeste: (l, p, semnal) => invitat.citeste(sid, x.bilet, l, p.dupa, pe, { v: p.v, asteapta: p.asteapta, semnal }),
+      reintra: intra,
+      areBilet: () => x.bilet !== "",
+      laRaspuns: (l, rasp) => {
+        const linii = x.fire.get(l);
+        if (!linii) return;
+        for (const linie of rasp.linii) linii.set(linie.k, linie);
+        const date: DateLimba = { linii: [...linii.values()].sort((a, b) => a.k - b.k), deschis: rasp.deschis, pornita: rasp.pornita };
+        setFire((v) => cuRaspuns(v, pe, l, date, rasp.stare === "incheiata"));
         setStare({ stare: rasp.stare, gazda_activa: rasp.gazda_activa });
         if (rasp.titlu) setTitlu(rasp.titlu);
         setProblema(null);
-        if (rasp.stare === "incheiata") return; // gata: textul rămâne pe ecran, cererile se opresc
-        urmatoarea(CITIRE_MS);
-      } catch (e) {
-        if (x.gen !== gen) return;
+      },
+      laEroare: (e) => {
         const p = problemaDin(e);
-        if (p === null) {
-          x.bilet = ""; // biletul a expirat sau serverul a repornit: altul, imediat
-          return urmatoarea(300);
-        }
+        if (p === null) return "bilet"; // biletul a expirat sau serverul a repornit: altul, imediat
         if (p === "incheiata") {
           setStare({ stare: "incheiata", gazda_activa: false });
           setFire(faraDeschis);
           setProblema(null);
-          return;
+          return "gata";
         }
         setProblema(p);
-        if (p === "nepornita") return urmatoarea(5000);
-        if (p === "plina") return urmatoarea(10_000);
-        if (p === "conexiune") return urmatoarea(3000);
-        // link schimbat sau oprit, ori invitatul scos: nu mai are ce citi
-      }
-    };
-    void citeste();
-    return () => {
-      x.gen += 1;
-      if (tm) clearTimeout(tm);
-    };
+        if (p === "nepornita") return 5000;
+        if (p === "plina") return 10_000;
+        if (p === "conexiune") return 3000;
+        return "gata"; // link schimbat sau oprit, ori invitatul scos: nu mai are ce citi
+      },
+    });
   }, [sid, cheie, intra]);
 
   const marimeText = MARIMI[marime];

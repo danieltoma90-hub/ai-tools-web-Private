@@ -1,6 +1,6 @@
-// Firul invitaților (Traducere live). Gazda trimite frazele fiecărei limbi, iar invitații le citesc,
-// fiecare la ~1 s, DIRECT la backend, cu un bilet semnat. O ședință de 6 ore cu 4 invitați ar face
-// altfel peste 100.000 de cereri prin proxy-ul Vercel.
+// Firul invitaților (Traducere live). Gazda trimite frazele fiecărei limbi, iar invitații le citesc
+// DIRECT la backend, cu un bilet semnat; citirea așteaptă pe server până apare ceva nou. O ședință de 6
+// ore cu 4 invitați ar face altfel peste 100.000 de cereri prin proxy-ul Vercel.
 //
 // Gazda: dacă backend-ul nu se poate atinge direct (alt domeniu decât cel permis de CORS, rețeaua),
 // cererile ei trec 5 minute prin proxy, unde e autentificată; biletul merge la fel.
@@ -86,10 +86,21 @@ export const invitat = {
   intra: (sid: string, cod: string, id: string, nume: string) =>
     cerereInvitat<IntrareInvitat>(`/traducere-live/link/${sid}/bilet`, post({ cod, id, nume })),
   /** `limbi`: ce limbi arată acum pagina, în ordinea coloanelor („tr,en”), ca gazda să le traducă doar
-   *  pe acestea. */
-  citeste: (sid: string, bilet: string, limba: string, dupa: number, limbi: string[] = [limba]) =>
+   *  pe acestea. `v` e amprenta primită la citirea dinainte: cu ea, serverul ține cererea până la
+   *  `asteapta` secunde, până apare ceva nou (vezi citireInvitat.ts); `semnal` o anulează. */
+  citeste: (
+    sid: string,
+    bilet: string,
+    limba: string,
+    dupa: number,
+    limbi: string[] = [limba],
+    opt: { v?: string; asteapta?: number; semnal?: AbortSignal } = {}
+  ) =>
     cerereInvitat<RaspunsFirInvitat>(
       `/traducere-live/fir/${sid}?bilet=${encodeURIComponent(bilet)}&limba=${limba}&dupa=${dupa}` +
-        `&limbi=${encodeURIComponent(limbi.join(","))}`
+        `&limbi=${encodeURIComponent(limbi.join(","))}` +
+        (opt.v ? `&v=${encodeURIComponent(opt.v)}` : "") +
+        (opt.asteapta ? `&asteapta=${opt.asteapta}` : ""),
+      { signal: opt.semnal }
     ),
 };

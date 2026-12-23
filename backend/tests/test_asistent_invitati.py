@@ -7,7 +7,9 @@ citește firul limbii lui cu un bilet semnat, direct de la backend (fără proxy
 schimbă ce vede altul. Linkul ține cât ține ședința: „Link nou” îl schimbă, „Oprește” îl închide, iar la
 încheiere dispare. Despre invitați nu se salvează nimic. Storage, Soniox și Claude sunt simulați; nimic nu
 pleacă în rețea."""
+import asyncio
 import json
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -39,6 +41,8 @@ def depozit_memorie(monkeypatch):
     monkeypatch.setattr(ses, "_rt", {})
     monkeypatch.setattr(ses, "SALVARE_LA_S", 0)
     monkeypatch.setattr(inv, "_fire", {})
+    # semnalele citirilor care așteaptă țin de bucla testului: fiecare test pornește fără ele
+    monkeypatch.setattr(inv, "_semnale", {}, raising=False)
     return store
 
 
@@ -106,11 +110,16 @@ async def _trimite(client, sid: str, bilet: str, limbi: dict, stare: str = "live
     return r.json()
 
 
-async def _citeste(client, sid: str, bilet: str, limba: str, dupa: int = 0, limbi: str | None = None):
+async def _citeste(client, sid: str, bilet: str, limba: str, dupa: int = 0, limbi: str | None = None,
+                   v: str | None = None, asteapta: float | None = None):
     app.dependency_overrides.clear()  # invitatul citește direct, doar cu biletul
     params = {"bilet": bilet, "limba": limba, "dupa": dupa}
     if limbi is not None:  # pagina cu două coloane spune la fiecare citire ce limbi arată
         params["limbi"] = limbi
+    if v is not None:  # amprenta primită la citirea dinainte
+        params["v"] = v
+    if asteapta is not None:  # cât poate aștepta pe server o noutate
+        params["asteapta"] = asteapta
     return await client.get(f"{T}/fir/{sid}", params=params)
 
 
@@ -487,6 +496,185 @@ async def test_pauza_si_gazda_tacuta(client, depozit_memorie, ceas):
     assert (await _citeste(client, sid, b_ayse, "tr")).json()["stare"] == "pauza"
     ceas[0] += inv.GAZDA_TACUTA_S + 1
     assert (await _citeste(client, sid, b_ayse, "tr")).json()["gazda_activa"] is False
+
+
+# ── citirea care așteaptă pe server ─────────────────────────────────────────
+# Pagina invitatului trimite înapoi amprenta `v` primită la citirea dinainte și cât poate aștepta. Cât
+# n-are nimic nou, cererea stă pe server; fraza trimisă de gazdă îi pleacă imediat, nu la citirea
+# următoare. Paginile de dinainte, fără `asteapta`, primesc răspunsul pe loc, ca până acum.
+
+DESCHIS = {"text": "Începem", "trad": "", "limba": "ro"}
+
+
+async def _pregatit(client) -> tuple[str, str, str, str, dict]:
+    """Ședință live cu link; Ayşe citește în turcă, gazda i-a trimis o frază și fraza deschisă."""
+    sid, cod = await _cu_link(client)
+    ayse = (await _intra(client, sid, cod, nume="Ayşe"))["bilet"]
+    gazda = await _bilet_gazda(client, sid)
+    await _citeste(client, sid, ayse, "tr")
+    await _trimite(client, sid, gazda, {"tr": {"linii": [_linie(1, "Bună ziua", "Merhaba")], "deschis": DESCHIS}})
+    r = (await _citeste(client, sid, ayse, "tr")).json()
+    assert [x["k"] for x in r["linii"]] == [1] and r["deschis"] == DESCHIS
+    return sid, cod, ayse, gazda, r
+
+
+def _asteapta(client, sid: str, bilet: str, r: dict, cat: float = 5, limba: str = "tr", limbi: str | None = None):
+    """Citirea următoare a paginii noi, pornită în fundal: cu amprenta și versiunea primite în `r`."""
+    return asyncio.create_task(_citeste(client, sid, bilet, limba, r["ver"], limbi=limbi, v=r["v"], asteapta=cat))
+
+
+async def test_citirea_poarta_amprenta_a_ce_vede_invitatul(client, depozit_memorie, ceas):
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    assert isinstance(r["v"], str) and r["v"]
+    assert (await _citeste(client, sid, ayse, "tr", r["ver"])).json()["v"] == r["v"]
+    # semnul de viață al gazdei, fără nimic schimbat, n-o schimbă
+    await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": DESCHIS}})
+    assert (await _citeste(client, sid, ayse, "tr", r["ver"])).json()["v"] == r["v"]
+    # fraza deschisă care crește o schimbă
+    await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": {**DESCHIS, "text": "Începem cu"}}})
+    assert (await _citeste(client, sid, ayse, "tr", r["ver"])).json()["v"] != r["v"]
+
+
+@pytest.fixture
+def fara_verificare(monkeypatch):
+    """Doar semnalul gazdei poate trezi citirea: verificarea de rezervă vine abia după 10 s."""
+    monkeypatch.setattr(inv, "VERIFICA_LA_S", 10.0, raising=False)
+
+
+async def test_citirea_care_asteapta_primeste_fraza_deschisa_pe_loc(client, depozit_memorie, ceas, fara_verificare):
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    citire = _asteapta(client, sid, ayse, r)
+    await asyncio.sleep(0.3)
+    assert not citire.done()  # n-are nimic nou: așteaptă pe server
+    deschis = {"text": "Începem cu limitele", "trad": "Limitlerle", "limba": "ro"}
+    t0 = time.monotonic()
+    await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": deschis}})
+    x = (await asyncio.wait_for(citire, 2)).json()
+    assert time.monotonic() - t0 < 0.5
+    assert x["deschis"] == deschis and x["linii"] == [] and x["v"] != r["v"]
+
+
+async def test_citirea_care_asteapta_primeste_fraza_noua_pe_loc(client, depozit_memorie, ceas, fara_verificare):
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    citire = _asteapta(client, sid, ayse, r)
+    await asyncio.sleep(0.3)
+    t0 = time.monotonic()
+    await _trimite(client, sid, gazda, {"tr": {"linii": [_linie(2, "Începem cu limitele", "Limitlerle başlıyoruz")], "deschis": None}})
+    x = (await asyncio.wait_for(citire, 2)).json()
+    assert time.monotonic() - t0 < 0.5
+    assert [(l["k"], l["trad"]) for l in x["linii"]] == [(2, "Limitlerle başlıyoruz")] and x["deschis"] is None
+
+
+async def test_fara_noutati_citirea_se_intoarce_la_limita(client, depozit_memorie, ceas):
+    """Semnul de viață al gazdei și frazele altei limbi nu sunt noutăți pentru Ayşe: citirea ei stă până
+    la limita cerută și se întoarce fără nimic nou, cu aceeași amprentă."""
+    sid, cod, ayse, gazda, r = await _pregatit(client)
+    john = (await _intra(client, sid, cod, nume="John"))["bilet"]
+    await _citeste(client, sid, john, "en")
+    t0 = time.monotonic()
+    citire = _asteapta(client, sid, ayse, r, cat=0.8)
+    await asyncio.sleep(0.2)
+    await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": DESCHIS},
+                                        "en": {"linii": [_linie(1, "Bună ziua", "Hello")], "deschis": None}})
+    x = (await asyncio.wait_for(citire, 3)).json()
+    durata = time.monotonic() - t0
+    assert 0.75 <= durata < 2, durata
+    assert x["linii"] == [] and x["v"] == r["v"]
+
+
+async def test_cu_noutati_necitite_raspunde_pe_loc(client, depozit_memorie, ceas):
+    """Amprenta veche (ceva s-a schimbat de la citirea dinainte) sau fraze necitite: răspunsul pleacă
+    imediat. Fără `asteapta` (paginile de dinainte) la fel, ca până acum."""
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    for dupa, v, cat in ((r["ver"], "alta", 5), (0, r["v"], 5), (r["ver"], r["v"], None)):
+        t0 = time.monotonic()
+        raspuns = await asyncio.wait_for(_citeste(client, sid, ayse, "tr", dupa, v=v, asteapta=cat), 2)
+        assert raspuns.status_code == 200 and time.monotonic() - t0 < 0.5, (dupa, v, cat)
+
+
+async def test_doua_coloane_asteapta_fiecare_limba_ei(client, depozit_memorie, ceas, fara_verificare):
+    """Aceeași pagină, două coloane, două citiri care așteaptă: fraza în engleză o trezește doar pe a ei."""
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    r_en = (await _citeste(client, sid, ayse, "en", limbi="tr,en")).json()
+    r_tr = (await _citeste(client, sid, ayse, "tr", r["ver"], limbi="tr,en")).json()
+    tr = _asteapta(client, sid, ayse, r_tr, cat=1.0, limbi="tr,en")
+    en = _asteapta(client, sid, ayse, r_en, limba="en", limbi="tr,en")
+    await asyncio.sleep(0.2)
+    await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": DESCHIS},
+                                        "en": {"linii": [_linie(1, "Bună ziua", "Hello")], "deschis": None}})
+    x = (await asyncio.wait_for(en, 1)).json()
+    assert [l["trad"] for l in x["linii"]] == ["Hello"] and x["pornita"] is True
+    assert not tr.done()  # turca n-are nimic nou: rămâne la așteptare
+    assert (await asyncio.wait_for(tr, 3)).json()["linii"] == []
+
+
+async def test_linkul_nou_il_scoate_pe_loc_pe_cel_care_asteapta(client, depozit_memorie, ceas, fara_verificare):
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    citire = _asteapta(client, sid, ayse, r)
+    await asyncio.sleep(0.2)
+    t0 = time.monotonic()
+    ca(GAZDA)
+    assert (await client.post(f"{P}/sesiuni/{sid}/link")).status_code == 200
+    raspuns = await asyncio.wait_for(citire, 2)
+    assert raspuns.status_code == 403 and time.monotonic() - t0 < 0.5
+
+
+async def test_incheierea_ajunge_pe_loc_la_cel_care_asteapta(client, depozit_memorie, ceas, monkeypatch, fara_verificare):
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    citire = _asteapta(client, sid, ayse, r)
+    await asyncio.sleep(0.2)
+    t0 = time.monotonic()
+    await _incheie(client, sid, monkeypatch)
+    x = (await asyncio.wait_for(citire, 2)).json()
+    assert x["stare"] == "incheiata" and time.monotonic() - t0 < 0.5
+
+
+async def test_ciorna_si_gazda_tacuta_ajung_la_cel_care_asteapta(client, depozit_memorie, ceas, monkeypatch):
+    """Ce nu trece prin firul invitaților (ședința oprită pentru moment, gazda care tace) se verifică
+    din nou la fiecare `VERIFICA_LA_S` cât citirea așteaptă."""
+    monkeypatch.setattr(inv, "VERIFICA_LA_S", 0.05, raising=False)
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    assert r["gazda_activa"] is True
+    citire = _asteapta(client, sid, ayse, r)
+    await asyncio.sleep(0.2)
+    ceas[0] += inv.GAZDA_TACUTA_S + 1
+    x = (await asyncio.wait_for(citire, 1)).json()
+    assert x["gazda_activa"] is False and x["pornita"] is False
+
+    await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": DESCHIS}})
+    r = (await _citeste(client, sid, ayse, "tr", x["ver"])).json()
+    assert r["gazda_activa"] is True
+    citire = _asteapta(client, sid, ayse, r)
+    await asyncio.sleep(0.2)
+    ca(GAZDA)
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", json={"timp_ms": 60000})).status_code == 200
+    x = (await asyncio.wait_for(citire, 1)).json()
+    assert x["stare"] == "asteptare" and x["pornita"] is False
+
+
+async def test_asteptarea_are_o_limita(client, depozit_memorie, ceas, monkeypatch):
+    monkeypatch.setattr(inv, "MAX_ASTEPTARE_S", 0.3, raising=False)
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    t0 = time.monotonic()
+    x = (await asyncio.wait_for(_asteapta(client, sid, ayse, r, cat=999), 3)).json()
+    assert 0.25 <= time.monotonic() - t0 < 1.5 and x["v"] == r["v"]
+
+
+async def test_citirea_lasata_de_pagina_nu_mai_cere_limba_inchisa(client, depozit_memorie, ceas, fara_verificare):
+    """Ayşe închide coloana în engleză: pagina renunță la citirea ei, dar cererea rămâne pe server până
+    o trezește o frază în engleză. Când se întoarce, nu mai scrie limbile de dinainte: engleza rămâne
+    necerută, iar gazda nu-i ține fluxul deschis degeaba."""
+    sid, _, ayse, gazda, r = await _pregatit(client)
+    r_en = (await _citeste(client, sid, ayse, "en", limbi="tr,en")).json()
+    lasata = _asteapta(client, sid, ayse, r_en, limba="en", limbi="tr,en")
+    await asyncio.sleep(0.2)
+    await _citeste(client, sid, ayse, "tr", r["ver"], limbi="tr")  # pagina citește de acum doar turca
+    raspuns = await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": DESCHIS},
+                                                  "en": {"linii": [_linie(1, "Bună ziua", "Hello")], "deschis": None}})
+    assert raspuns["cerute"] == ["tr"]
+    assert (await asyncio.wait_for(lasata, 2)).status_code == 200  # trezită de fraza în engleză
+    raspuns = await _trimite(client, sid, gazda, {"tr": {"linii": [], "deschis": DESCHIS}})
+    assert raspuns["cerute"] == ["tr"] and raspuns["invitati"][0]["limbi"] == ["tr"]
 
 
 # ── biletele ────────────────────────────────────────────────────────────────

@@ -6,15 +6,16 @@
 //  - un flux de care nu mai are nevoie nimeni un minut se închide. Contează limbile, nu oamenii.
 // Ce alege gazda nu schimbă limba invitaților și invers: când gazda își schimbă traducerea, limba
 // veche trece pe un flux propriu, iar cea nouă se ia de acum din fluxul gazdei.
-// Frazele pleacă la server la ~1 s, direct (vezi fir.ts), doar cât linkul invitaților e deschis.
+// Frazele pleacă la server direct (vezi fir.ts), doar cât linkul invitaților e deschis: cât sunt invitați
+// conectați, orice schimbare pleacă la primul pas liber (trimitereInvitati.ts), iar citirea lor, care
+// așteaptă pe server, o primește imediat; altfel pleacă doar semnul de viață.
 import { EroareFir, fir } from "./fir";
 import { Asamblor } from "./segmente";
 import { FluxTranscriere, type CheieSoniox, type StareFlux } from "./soniox";
 import type { DeschisFir, Invitat, LinieFir, RaspunsFirGazda, Segment } from "./tipuri";
+import { acelasiDeschis, deTrimis } from "./trimitereInvitati";
 
-const PAS_MS = 250;
-const TRIMITE_CU_INVITATI_MS = 800;
-const TRIMITE_FARA_INVITATI_MS = 3000;
+const PAS_MS = 100;
 const INCHIDE_NEFOLOSIT_MS = 60_000;
 const REINCEARCA_MS = 15_000;
 const MAX_LOT = 200;
@@ -64,6 +65,10 @@ export class FireInvitati {
   private bilet = "";
   private ceas: ReturnType<typeof setInterval> | null = null;
   private ultimaTrimitere = 0;
+  /** S-a schimbat ceva de la lotul dinainte (o frază, fraza deschisă, ce limbi se trimit). */
+  private schimbat = false;
+  private conectati = 0;
+  private esecLa = 0;
   private inZbor = false;
   private activ = false;
   private oprit = false;
@@ -114,7 +119,7 @@ export class FireInvitati {
     const fv = this.fire.get(vechi);
     if (fv && fv.sursa === "principal") {
       fv.sursa = "";
-      fv.deschis = null;
+      this.seteazaDeschis(fv, null);
       if (this.cerute.includes(vechi)) void this.deschidePropriu(fv);
     }
     const fn = this.fire.get(limba);
@@ -124,6 +129,7 @@ export class FireInvitati {
     } else if (fn && !fn.sursa && this.cerute.includes(limba)) {
       fn.sursa = "principal";
     }
+    this.schimbat = true;
     this.anuntaFluxuri();
   }
 
@@ -202,16 +208,26 @@ export class FireInvitati {
         f.sursa = "";
         f.deschis = null;
         f.nefolositDin = null;
+        this.schimbat = true;
         this.anuntaFluxuri();
       }
     }
-    const pauza = this.cerute.length ? TRIMITE_CU_INVITATI_MS : TRIMITE_FARA_INVITATI_MS;
-    if (!this.inZbor && acum - this.ultimaTrimitere >= pauza) void this.trimite();
+    const trimite = deTrimis({
+      acum,
+      ultima: this.ultimaTrimitere,
+      inZbor: this.inZbor,
+      cerute: this.cerute.length,
+      schimbat: this.schimbat,
+      conectati: this.conectati,
+      esec: this.esecLa,
+    });
+    if (trimite) void this.trimite();
   }
 
   private async trimite(): Promise<void> {
     this.inZbor = true;
     this.ultimaTrimitere = Date.now();
+    this.schimbat = false; // ce se schimbă cât lotul e în drum pleacă cu următorul
     const limbi: Record<string, { linii: LinieFir[]; deschis: DeschisFir | null }> = {};
     const trimise: [FirLimba, number, number][] = [];
     for (const f of this.fire.values()) {
@@ -236,8 +252,10 @@ export class FireInvitati {
       for (const [f, k, rev] of trimise) if (f.linii.get(k)?.rev === rev) f.murdare.delete(k);
       this.primit(r);
     } catch (e) {
-      // serverul a repornit (alt bilet) sau nu răspunde: data viitoare, cu un bilet nou
+      // serverul a repornit (alt bilet) sau nu răspunde: data viitoare, cu un bilet nou; frazele
+      // netrimise rămân de trimis și pleacă cu semnul de viață
       if (e instanceof EroareFir && e.status === 401) this.bilet = "";
+      this.esecLa = Date.now();
     } finally {
       this.inZbor = false;
     }
@@ -245,6 +263,7 @@ export class FireInvitati {
 
   private primit(r: RaspunsFirGazda): void {
     this.maxK = r.max_k ?? {};
+    this.conectati = r.invitati.filter((i) => i.conectat).length;
     this.opt.onInvitati(r.invitati);
     this.cerute = r.stare === "live" ? r.cerute.filter((l) => LIMBI_FIR.includes(l)) : [];
     if (this.oprit || !this.activ) return;
@@ -271,6 +290,7 @@ export class FireInvitati {
       if (!f.sursa) {
         if (limba === this.principal) f.sursa = "principal";
         else if (acum >= f.reincearcaDupa) void this.deschidePropriu(f);
+        this.schimbat = true;
       }
     }
     for (const f of this.fire.values()) {
@@ -357,6 +377,7 @@ export class FireInvitati {
     f.harta.set(cheie, k);
     f.linii.set(k, { k, text: seg.text, trad: seg.trad ?? "", limba: seg.limba, ms: Math.round(seg.start), rev: 1 });
     f.murdare.add(k);
+    this.schimbat = true;
     // frazele vechi, deja trimise, nu mai primesc traducere: nu le mai ținem în pagină
     if (f.linii.size > PASTREAZA_LINII * 1.5) {
       const prag = f.k - PASTREAZA_LINII;
@@ -374,15 +395,23 @@ export class FireInvitati {
     l.limba = seg.limba;
     l.rev += 1;
     f.murdare.add(k);
+    this.schimbat = true;
   }
 
   private deschisPrincipal(): void {
     const d = deschisDin(this.segPrincipal, this.provPrincipal);
-    for (const f of this.fire.values()) if (f.sursa === "principal") f.deschis = d;
+    for (const f of this.fire.values()) if (f.sursa === "principal") this.seteazaDeschis(f, d);
   }
 
   private deschisPropriu(f: FirLimba, p: Propriu): void {
-    if (f.propriu === p) f.deschis = deschisDin(p.asamblor.deschis(), p.provizoriu);
+    if (f.propriu === p) this.seteazaDeschis(f, deschisDin(p.asamblor.deschis(), p.provizoriu));
+  }
+
+  /** Fraza deschisă pleacă la invitați doar când s-a schimbat (la fiecare pas se recalculează). */
+  private seteazaDeschis(f: FirLimba, d: DeschisFir | null): void {
+    if (acelasiDeschis(f.deschis, d)) return;
+    f.deschis = d;
+    this.schimbat = true;
   }
 
   private anuntaFluxuri(): void {

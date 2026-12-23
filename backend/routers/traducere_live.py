@@ -2,8 +2,8 @@
 """Traducere live (`/api/traducere-live/...`): drumurile invitaților unei ședințe, fără cont.
 
 Invitatul are doar linkul ședinței. Cu el vede despre ce ședință e vorba și cere un bilet; cu biletul
-citește firul limbii lui direct de la backend, la ~1 s. Tot aici scrie și laptopul gazdei frazele
-fiecărei limbi, cu biletul lui. Codul linkului vine în corpul cererii, nu în adresă, ca să nu ajungă în
+citește firul limbii lui direct de la backend: citirea așteaptă aici până apare ceva nou pentru el.
+Tot aici scrie și laptopul gazdei frazele fiecărei limbi, cu biletul lui. Codul linkului vine în corpul cererii, nu în adresă, ca să nu ajungă în
 jurnalele serverului. Detaliile sunt în asistent/invitati.py.
 """
 from __future__ import annotations
@@ -74,22 +74,41 @@ def _verifica(b: str, sid: str, rol: str) -> dict:
 
 
 @router.get("/fir/{sid}")
-async def citeste_fir(sid: str, bilet: str = "", limba: str = "", dupa: int = 0, limbi: str = ""):
+async def citeste_fir(sid: str, bilet: str = "", limba: str = "", dupa: int = 0, limbi: str = "",
+                      v: str = "", asteapta: float = 0):
     """Invitatul: frazele limbii lui de la versiunea `dupa`. Fără cont, doar biletul. Pagina cu două
-    coloane trimite și `limbi` („tr,en”): ce limbi arată acum, ca gazda să nu le traducă degeaba."""
+    coloane trimite și `limbi` („tr,en”): ce limbi arată acum, ca gazda să nu le traducă degeaba.
+
+    Pagina trimite înapoi amprenta `v` primită la citirea dinainte și cât poate aștepta (`asteapta`, în
+    secunde). Cât n-are nimic nou, cererea stă aici și pleacă imediat ce gazda trimite ceva pentru ea
+    (`inv.asteapta`). Fără `asteapta` (paginile de dinainte), răspunsul pleacă pe loc."""
     date = _verifica(bilet, sid, "invitat")
     if limba not in inv.LIMBI:
         raise HTTPException(status_code=422, detail="Limba poate fi tr, en sau ro.")
+    raspuns = _citire(sid, date, limba, dupa, limbi)
+    if asteapta > 0 and v and v == raspuns["v"] and not raspuns["linii"] and raspuns["stare"] != "incheiata":
+        await inv.asteapta(sid, lambda: inv.semn(_sedinta(sid), date["i"], limba, date.get("l", "")), v, asteapta)
+        # din nou, cu tot cu verificarea biletului; prezența și limbile invitatului rămân cum le-a scris
+        # citirea la plecare: pagina poate să fi renunțat între timp la ea
+        raspuns = _citire(sid, date, limba, dupa, limbi, inregistreaza=False)
+    return raspuns
+
+
+def _citire(sid: str, date: dict, limba: str, dupa: int, limbi: str, inregistreaza: bool = True) -> dict:
+    """Ce vede invitatul acum, cu amprenta lui."""
     s = _sedinta(sid)
     if s is None:  # serverul a repornit, iar gazda încă n-a resincronizat ședința
-        return inv.gol(None, limba, "asteptare", max(0, dupa))
-    if inv.incheiata(s):
-        return inv.gol(s, limba, "incheiata")
-    try:
-        inv.verifica_intrarea(s, date)
-    except inv.EroareInvitat as e:
-        raise HTTPException(status_code=e.cod, detail=str(e))
-    return inv.citeste(s, date["i"], limba, max(0, dupa), limbi)
+        raspuns = inv.gol(None, limba, "asteptare", max(0, dupa))
+    elif inv.incheiata(s):
+        raspuns = inv.gol(s, limba, "incheiata")
+    else:
+        try:
+            inv.verifica_intrarea(s, date)
+        except inv.EroareInvitat as e:
+            raise HTTPException(status_code=e.cod, detail=str(e))
+        raspuns = inv.citeste(s, date["i"], limba, max(0, dupa), limbi, inregistreaza)
+    raspuns["v"] = inv.semn(s, date["i"], limba, date.get("l", ""))
+    return raspuns
 
 
 class LotFir(BaseModel):

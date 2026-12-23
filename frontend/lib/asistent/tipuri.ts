@@ -230,6 +230,9 @@ export type RaspunsFirInvitat = {
   deschis: DeschisFir | null;
   ver: number;
   titlu: string;
+  /** Amprenta a ce vede invitatul; pagina o trimite înapoi, iar serverul așteaptă cât e aceeași. Un
+   *  server de dinainte n-o are (atunci pagina citește o dată pe secundă). */
+  v?: string;
 };
 
 export type RaspunsFirGazda = {

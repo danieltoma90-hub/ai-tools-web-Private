@@ -9,7 +9,10 @@ vechi ies), „Oprește” îl închide, iar la încheierea ședinței dispare. 
 nimic: numele, limba și prezența lor stau doar în memorie și se șterg la încheiere.
 
 Laptopul gazdei deschide câte un flux Soniox pentru fiecare limbă cerută de invitați (limba gazdei se
-împarte cu fluxul ei) și trimite aici, la ~1 s, frazele fiecărei limbi. Invitații le citesc tot la ~1 s.
+împarte cu fluxul ei) și trimite aici frazele fiecărei limbi imediat ce se schimbă ceva (și, ca semn de
+viață, la ~1 s). Citirea invitatului așteaptă aici până apare ceva nou pentru el (`asteapta`) și pleacă
+înapoi imediat ce gazda trimite: textul ajunge la invitat la o fracțiune de secundă după gazdă, nu la
+citirea următoare. Paginile de dinainte citesc tot la ~1 s și primesc răspunsul pe loc.
 Un invitat poate urmări două limbi deodată, în două coloane: fiecare coloană citește limba ei cu
 același bilet, iar costul rămâne pe limbă, nu pe om.
 Ambele drumuri merg direct la backend, cu un bilet semnat, nu prin proxy-ul Vercel: o ședință de 6 ore
@@ -20,6 +23,7 @@ textul de când a intrat pe limba lui. După încheiere, firul se golește.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -46,6 +50,9 @@ MAX_LINII = 4000  # pe limbă: o ședință de 6 ore are câteva mii de fraze
 MAX_LINII_LOT = 300
 MAX_TEXT = 4000
 UITA_DUPA_S = 2 * 3600  # un fir fără nicio activitate atâta timp iese din memorie
+MAX_ASTEPTARE_S = 25.0  # o citire stă pe server cel mult atât (pagina cere 20 s); sub PREZENT_S, pentru
+# că prezența invitatului o scrie citirea când pleacă, nu când se întoarce
+VERIFICA_LA_S = 1.0  # ce nu trece prin fir (ședința oprită, gazda tăcută) se verifică din nou la atât
 
 LINK_NEVALABIL = "Linkul nu mai e valabil. Cere-i gazdei unul nou."
 SCOS = "Gazda te-a scos din ședință."
@@ -54,6 +61,9 @@ _ID = re.compile(r"[A-Za-z0-9_-]{8,24}")
 # paginile intră din nou cu linkul (gazda: prin proxy, unde e autentificată).
 _secret = secrets.token_bytes(32)
 _fire: dict[str, dict] = {}
+# Pe ședință, evenimentul pe care îl așteaptă citirile invitaților; gazda care trimite ceva nou îl
+# declanșează și îl scoate, iar citirea următoare își face altul.
+_semnale: dict[str, asyncio.Event] = {}
 
 
 def _acum() -> float:
@@ -96,6 +106,7 @@ def _goleste_invitatii(sid: str) -> None:
     if f:
         f["prezenta"].clear()
         f["scosi"].clear()
+    _semnaleaza(sid)  # cei care așteaptă cu linkul vechi află pe loc
 
 
 def link_nou(s: dict) -> dict:
@@ -177,6 +188,7 @@ def scoate(s: dict, id_: str) -> None:
     f = _fir(s["id"])
     f["scosi"].add(id_)
     f["prezenta"].pop(id_, None)
+    _semnaleaza(s["id"])
 
 
 # ── biletele ────────────────────────────────────────────────────────────────
@@ -227,7 +239,9 @@ def _fir(sid: str) -> dict:
 
 
 def _fir_limba(f: dict, limba: str) -> dict:
-    return f["limbi"].setdefault(limba, {"linii": {}, "deschis": None, "ver": 0, "max_k": 0})
+    # `ver` numără frazele schimbate (citirea ia ce e după `dupa`); `sch` numără orice schimbare a
+    # limbii, cu tot cu fraza deschisă (intră în amprenta citirii)
+    return f["limbi"].setdefault(limba, {"linii": {}, "deschis": None, "ver": 0, "sch": 0, "max_k": 0})
 
 
 def _text(x, n: int = MAX_TEXT) -> str:
@@ -256,6 +270,7 @@ def _deschis(x) -> dict | None:
 def _uita_vechi(t: float) -> None:
     for sid in [sid for sid, f in _fire.items() if t - f["atins"] > UITA_DUPA_S]:
         del _fire[sid]
+        _semnaleaza(sid)
 
 
 def coloane(limba: str, trimise: str = "") -> list[str]:
@@ -287,10 +302,15 @@ def stare_invitati(s: dict) -> list[dict]:
 def primeste(s: dict, stare: str, limbi: dict) -> dict:
     """Lotul gazdei: frazele noi sau schimbate și fraza deschisă, pe fiecare limbă activă.
 
-    Limbile din lot sunt fluxurile deschise acum pe laptopul gazdei (vin și fără fraze noi)."""
+    Limbile din lot sunt fluxurile deschise acum pe laptopul gazdei (vin și fără fraze noi). Dacă s-a
+    schimbat ceva, citirile invitaților care așteaptă se uită din nou; semnul de viață, fără nimic nou,
+    nu le trezește."""
     t = _acum()
     f = _fir(s["id"])
-    f["stare"] = "pauza" if stare == "pauza" else "live"
+    stare = "pauza" if stare == "pauza" else "live"
+    # pauza pusă sau scoasă și gazda care revine după ce a tăcut sunt noutăți pentru invitați
+    schimbat = f["stare"] != stare or f["ultim_gazda"] is None or t - f["ultim_gazda"] > GAZDA_TACUTA_S
+    f["stare"] = stare
     f["ultim_gazda"] = f["atins"] = t
     active = []
     for limba, date in (limbi or {}).items():
@@ -306,14 +326,24 @@ def primeste(s: dict, stare: str, limbi: dict) -> dict:
             if vechi and all(vechi[c] == linie[c] for c in ("text", "trad", "limba")):
                 continue
             fl["ver"] += 1
+            fl["sch"] += 1
+            schimbat = True
             fl["linii"][linie["k"]] = {**linie, "v": fl["ver"]}
             fl["max_k"] = max(fl["max_k"], linie["k"])
         if len(fl["linii"]) > MAX_LINII:
             for k in sorted(fl["linii"])[: len(fl["linii"]) - MAX_LINII]:
                 del fl["linii"][k]
-        fl["deschis"] = _deschis(date.get("deschis"))
+        deschis = _deschis(date.get("deschis"))
+        if deschis != fl["deschis"]:
+            fl["deschis"] = deschis
+            fl["sch"] += 1
+            schimbat = True
+    if active != f["active"]:
+        schimbat = True
     f["active"] = active
     _uita_vechi(t)
+    if schimbat:
+        _semnaleaza(s["id"])
     return raspuns_gazda(s)
 
 
@@ -339,17 +369,24 @@ def gol(s: dict | None, limba: str, stare: str, ver: int = 0) -> dict:
             "deschis": None, "ver": ver, "titlu": titlu(s) if s else ""}
 
 
-def citeste(s: dict, id_: str, limba: str, dupa: int, limbi: str = "") -> dict:
+def citeste(s: dict, id_: str, limba: str, dupa: int, limbi: str = "", inregistreaza: bool = True) -> dict:
     """Ce vede invitatul pe limba lui: frazele schimbate după versiunea `dupa`, de când a intrat.
 
     Cu două coloane, fiecare citește limba ei cu același bilet, iar `limbi` spune ce arată pagina
-    acum („tr,en”): o coloană închisă nu mai cere limba ei de la citirea următoare."""
+    acum („tr,en”): o coloană închisă nu mai cere limba ei de la citirea următoare.
+
+    Prezența și limbile invitatului le scrie citirea când pleacă. Cea care se întoarce după așteptare
+    (`inregistreaza=False`) nu le mai scrie: pagina poate să fi renunțat între timp la ea (și-a schimbat
+    limba sau a închis o coloană), iar limba veche ar trece din nou drept cerută."""
     t = _acum()
     f = _fir(s["id"])
     f["atins"] = t
-    p = f["prezenta"].get(id_) or _intrare_noua(f, id_, t)
-    p["limbi"] = coloane(limba, limbi)
-    p["limba"], p["ultim"] = p["limbi"][0], t
+    p = f["prezenta"].get(id_)
+    if p is None:
+        p, inregistreaza = _intrare_noua(f, id_, t), True
+    if inregistreaza:
+        p["limbi"] = coloane(limba, limbi)
+        p["limba"], p["ultim"] = p["limbi"][0], t
     fl = f["limbi"].get(limba)
     if limba not in p["intrare"]:
         # textul de dinainte nu se arată: invitatul vede de când a intrat pe limba asta
@@ -380,3 +417,49 @@ def incheie(s: dict) -> None:
     if f:
         f["limbi"], f["active"] = {}, []
     _goleste_invitatii(s["id"])
+
+
+# ── citirea care așteaptă (fraza nouă ajunge la invitat cât o trimite gazda) ─────
+
+def _semnaleaza(sid: str) -> None:
+    """S-a schimbat ceva în firul ședinței: citirile care așteaptă se uită din nou."""
+    ev = _semnale.pop(sid, None)
+    if ev is not None:
+        ev.set()
+
+
+def semn(s: dict | None, id_: str, limba: str, link: str = "") -> str:
+    """Amprenta a tot ce arată o citire în afară de frazele de după `dupa`: starea ședinței și a gazdei,
+    dacă limba e pornită, frazele și fraza deschisă ale limbii (prin numărătoarea lor de schimbări),
+    titlul și dacă biletul invitatului mai e bun (`link` = amprenta din bilet). Pagina o trimite înapoi
+    la citirea următoare: cât e aceeași, invitatul n-are nimic nou."""
+    if s is None:
+        return "-"
+    f = _fire.get(s["id"])
+    lk = s.get("link")
+    bun = bool(lk) and amprenta(lk["cod"]) == link
+    if f is None:
+        x: tuple = (s["stare"], titlu(s), bun)
+    else:
+        fl = f["limbi"].get(limba)
+        activa = f["ultim_gazda"] is not None and _acum() - f["ultim_gazda"] <= GAZDA_TACUTA_S
+        x = (_stare(s, f), activa, limba in f["active"], fl["sch"] if fl else 0, titlu(s), bun, id_ in f["scosi"])
+    return hashlib.blake2s(repr(x).encode(), digest_size=6).hexdigest()
+
+
+async def asteapta(sid: str, semn_acum, v: str, cat_s: float) -> None:
+    """Ține citirea unui invitat până când `semn_acum()` nu mai e `v` sau trec `cat_s` secunde (cel mult
+    MAX_ASTEPTARE_S). Gazda care trimite ceva nou o trezește pe loc; ce nu trece prin fir (ședința
+    oprită pentru moment, gazda care tace) se verifică din nou la fiecare VERIFICA_LA_S."""
+    bucla = asyncio.get_running_loop()
+    sfarsit = bucla.time() + min(max(float(cat_s), 0.0), MAX_ASTEPTARE_S)
+    while (ramas := sfarsit - bucla.time()) > 0:
+        ev = _semnale.get(sid)
+        if ev is None:
+            ev = _semnale[sid] = asyncio.Event()
+        try:
+            await asyncio.wait_for(ev.wait(), min(ramas, VERIFICA_LA_S))
+        except asyncio.TimeoutError:
+            pass
+        if semn_acum() != v:
+            return
