@@ -13,7 +13,9 @@ import {
   deStersBucati,
   INSTANTA,
   paginiDeschise,
+  PASTRARE_BUCATI_MS,
   pastreazaBucata,
+  proaspata,
   ramaseDin,
   stergeBucati,
   stergeToateBucatile,
@@ -21,7 +23,8 @@ import {
 } from "../lib/asistent/bucatiIdb.ts";
 
 const NUME = "asistent-minuta-inregistrare";
-const pe = (sid: string, r: number, parte: number, instanta: string) => ({
+const ZI = 24 * 3600_000;
+const pe = (sid: string, r: number, parte: number, instanta: string, salvat = Date.now()) => ({
   cheie: cheieBucata(sid, r, parte),
   sid,
   r,
@@ -30,7 +33,28 @@ const pe = (sid: string, r: number, parte: number, instanta: string) => ({
   bucata: new Blob([`${r}-${parte}`]),
   fila: "A",
   instanta,
-  salvat: 0,
+  salvat,
+});
+
+test("O bucată rămasă pe calculator mai urcă 7 zile de la înregistrare, apoi nu mai e păstrată", () => {
+  const acum = Date.UTC(2026, 11, 23, 12);
+  assert.equal(PASTRARE_BUCATI_MS, 7 * ZI);
+  assert.equal(proaspata(acum - 6 * ZI, acum), true);
+  assert.equal(proaspata(acum - 7 * ZI + 1, acum), true);
+  assert.equal(proaspata(acum - 7 * ZI, acum), false);
+  assert.equal(proaspata(acum - 30 * ZI, acum), false);
+});
+
+test("Bucățile mai vechi de 7 zile nu mai sunt rămase de urcat, chiar dacă pagina lor s-a închis", () => {
+  const acum = Date.UTC(2026, 11, 23, 12);
+  const lista = [pe("s1", 1, 0, "veche", acum - 8 * ZI), pe("s1", 1, 1, "veche", acum - 6 * ZI), pe("s1", 2, 0, "veche", acum - ZI)];
+  assert.deepEqual(
+    ramaseDin(lista, new Set([INSTANTA]), acum).map((x) => [x.r, x.parte]),
+    [
+      [1, 1],
+      [2, 0],
+    ]
+  );
 });
 
 test("Cheile țin bucățile unei ședințe la un loc, în ordinea înregistrării", () => {

@@ -4,9 +4,10 @@
 //  - după ce au urcat (sau după ce serverul le-a refuzat de tot);
 //  - la finalizarea și la ștergerea ședinței (api.ts);
 //  - la deschiderea listei de ședințe, pentru ce nu mai e în curs pentru contul de acum (curataBucati);
-//  - la ieșirea din cont, toate (stergeToateBucatile); celelalte file deschise nu le mai scriu.
-// Spre deosebire de fragmentele de voce, nu expiră: o ședință oprită pentru moment se poate continua
-// și după câteva zile, iar bucățile ei urcă atunci.
+//  - la ieșirea din cont, toate (stergeToateBucatile); celelalte file deschise nu le mai scriu;
+//  - după PASTRARE_BUCATI_MS (7 zile): nu mai urcă și se șterg la prima deschidere a bazei. O ședință
+//    oprită pentru moment se poate continua și după câteva zile, iar bucățile ei urcă atunci, dar sunetul
+//    unei ședințe nu stă la nesfârșit pe calculator.
 // Rămase sunt doar bucățile paginilor închise: o pagină care păstrează bucăți își ține o încuietoare în
 // browser (Web Locks) cât e deschisă, iar browserul o eliberează singur când fila se închide sau cade.
 import { BazaLocala, cerereIdb as cerere } from "./bazaLocala.ts";
@@ -20,6 +21,14 @@ const INCUIETOARE = "asistent-minuta-pagina:";
  *  pagină nouă, deci găsește bucățile celei de dinainte. */
 export const INSTANTA = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
+/** Cât rămâne pe calculator o bucată care n-a putut urca. */
+export const PASTRARE_BUCATI_MS = 7 * 24 * 3600_000;
+
+/** Bucata salvată la `salvat` mai urcă la `acum`? */
+export function proaspata(salvat: number, acum: number): boolean {
+  return acum - salvat < PASTRARE_BUCATI_MS;
+}
+
 type Inregistrare = BucataPastrata & { cheie: string; sid: string; instanta: string; salvat: number };
 
 /** Ședința, rularea și partea, cu zerouri în față: bucățile unei ședințe se citesc în ordinea înregistrării. */
@@ -27,10 +36,11 @@ export function cheieBucata(sid: string, r: number, parte: number): string {
   return `${sid}|${String(r).padStart(3, "0")}|${String(parte).padStart(6, "0")}`;
 }
 
-/** Bucățile rămase de la paginile închise, în ordinea înregistrării, fără câmpurile de pe disc. */
-export function ramaseDin(lista: Inregistrare[], deschise: ReadonlySet<string>): BucataPastrata[] {
+/** Bucățile rămase de la paginile închise și din ultimele 7 zile, în ordinea înregistrării, fără câmpurile
+ *  de pe disc. */
+export function ramaseDin(lista: Inregistrare[], deschise: ReadonlySet<string>, acum = Date.now()): BucataPastrata[] {
   return lista
-    .filter((x) => !deschise.has(x.instanta))
+    .filter((x) => !deschise.has(x.instanta) && proaspata(x.salvat, acum))
     .sort((a, b) => (a.cheie < b.cheie ? -1 : a.cheie > b.cheie ? 1 : 0))
     .map(({ r, parte, start_ms, bucata, fila }) => ({ r, parte, start_ms, bucata, fila }));
 }
@@ -76,10 +86,34 @@ export function deStersBucati(chei: string[], pastreaza: (sid: string) => boolea
   return chei.filter((k) => !pastreaza(k.slice(0, k.indexOf("|"))));
 }
 
-/** Baza se deschide o dată pe pagină și se stinge la ieșirea din cont (bazaLocala.ts). */
-const locala = new BazaLocala(BAZA, (db) => {
-  db.createObjectStore(MAGAZIE, { keyPath: "cheie" });
-});
+/** Baza se deschide o dată pe pagină și se stinge la ieșirea din cont (bazaLocala.ts); la prima
+ *  deschidere pleacă bucățile mai vechi de 7 zile. */
+const locala = new BazaLocala(
+  BAZA,
+  (db) => {
+    db.createObjectStore(MAGAZIE, { keyPath: "cheie" });
+  },
+  (db) => curataVechi(db)
+);
+
+/** Bucățile mai vechi de 7 zile pleacă de pe disc. Sunt puține (doar cele care n-au putut urca), deci se
+ *  parcurg toate, fără un index după ora salvării (care ar cere o versiune nouă a bazei). */
+function curataVechi(db: IDBDatabase): Promise<void> {
+  return new Promise((ok, nu) => {
+    const acum = Date.now();
+    const tx = db.transaction(MAGAZIE, "readwrite");
+    const c = tx.objectStore(MAGAZIE).openCursor();
+    c.onsuccess = () => {
+      const k = c.result;
+      if (!k) return;
+      if (!proaspata(Number((k.value as Inregistrare).salvat), acum)) k.delete();
+      k.continue();
+    };
+    tx.oncomplete = () => ok();
+    tx.onerror = () => nu(tx.error ?? new Error("IndexedDB a refuzat curățenia."));
+    tx.onabort = () => nu(tx.error ?? new Error("IndexedDB a renunțat la curățenie."));
+  });
+}
 
 /** Toate bucățile unei ședințe: cheile încep cu `${sid}|`. */
 const aleSedintei = (sid: string) => IDBKeyRange.bound(`${sid}|`, `${sid}|\uffff`);
