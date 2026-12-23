@@ -10,6 +10,8 @@ type Props = {
   deschis: Segment | null;
   provizoriu: { text: string; cod: string };
   nume: Record<string, string>;
+  /** Codul cu care s-a unit un cod (de mână sau recunoscut după voce); rândurile lui arată ca ale aceluia. */
+  radacina: Record<string, string>;
   limbaCurenta: string;
   traducere: string;
   treceri: { subiect: string; ms: number }[];
@@ -82,6 +84,7 @@ export default function Transcriere(p: Props) {
               s={r.s}
               esteDeschis={!!r.deschis}
               nume={p.nume}
+              radacina={p.radacina}
               limbaCurenta={p.limbaCurenta}
               traducere={p.traducere}
               onAsculta={p.onAsculta}
@@ -91,7 +94,7 @@ export default function Transcriere(p: Props) {
         )}
         {p.provizoriu.text && (
           <p className="text-xs text-slate-400 italic pl-[84px]">
-            {p.provizoriu.cod && <span className="not-italic font-semibold mr-1" style={{ color: culoareVorbitor(p.provizoriu.cod) }}>{p.provizoriu.cod}</span>}
+            {p.provizoriu.cod && <CodProvizoriu cod={p.radacina[p.provizoriu.cod] ?? p.provizoriu.cod} />}
             {p.provizoriu.text}
           </p>
         )}
@@ -105,22 +108,33 @@ export default function Transcriere(p: Props) {
   );
 }
 
+function CodProvizoriu({ cod }: { cod: string }) {
+  return (
+    <span className="not-italic font-semibold mr-1" style={{ color: culoareVorbitor(cod) }}>
+      {cod}
+    </span>
+  );
+}
+
 function Rand({
   s,
   esteDeschis,
   nume,
+  radacina,
   limbaCurenta,
   traducere,
   onAsculta,
   onVorbitor,
-}: Pick<Props, "nume" | "limbaCurenta" | "traducere" | "onAsculta" | "onVorbitor"> & {
+}: Pick<Props, "nume" | "radacina" | "limbaCurenta" | "traducere" | "onAsculta" | "onVorbitor"> & {
   s: Segment;
   esteDeschis: boolean;
 }) {
   const alta = s.limba && s.limba !== limbaCurenta;
   // traducerea vine pe bucăți, cu spațiile ei; o arătăm curată
   const trad = (s.trad ?? "").replace(/\s+/g, " ").trim();
-  const culoare = culoareVorbitor(s.v);
+  // un cod unit arată ca acela cu care s-a unit; codul lui rămâne mic, în gri, ca să se poată separa
+  const rad = radacina[s.v] ?? s.v;
+  const culoare = culoareVorbitor(rad);
   return (
     <div className={`grid ${traducere ? "md:grid-cols-2" : ""} gap-x-3 rounded-md px-1 ${esteDeschis ? "opacity-70" : ""}`} data-start={s.start}>
       <div className="flex gap-2 text-xs leading-relaxed">
@@ -128,10 +142,16 @@ function Rand({
           {hms(s.start)}
         </button>
         <div className="min-w-0">
-          <button type="button" onClick={() => onVorbitor(s.v)} className="font-semibold mr-1.5 inline-flex items-center gap-1" style={{ color: culoare }} title="Deschide rândul vorbitorului">
+          <button
+            type="button"
+            onClick={() => onVorbitor(s.v)}
+            className="font-semibold mr-1.5 inline-flex items-center gap-1"
+            style={{ color: culoare }}
+            title={rad === s.v ? "Deschide rândul vorbitorului" : `${s.v}, unit cu ${rad} — deschide rândul vorbitorului`}
+          >
             <span className="w-2 h-2 rounded-full inline-block" style={{ background: culoare }} />
-            {etichetaVorbitor(s.v, nume[s.v])}
-            {nume[s.v] && <span className="text-[10px] text-slate-400 font-normal">{s.v}</span>}
+            {etichetaVorbitor(rad, nume[rad])}
+            {(nume[rad] || rad !== s.v) && <span className="text-[10px] text-slate-400 font-normal">{s.v}</span>}
           </button>
           {s.limba && (
             <span className={`text-[10px] font-semibold mr-1 ${alta ? "text-amber-700" : "text-slate-400"}`}>

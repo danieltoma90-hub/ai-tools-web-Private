@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FluxTranscriere, type CheieSoniox } from "../lib/asistent/soniox.ts";
+import type { ContextFlux, LegaturaFlux } from "../lib/asistent/recunoastere.ts";
 
 class WsFals {
   static OPEN = 1;
@@ -130,4 +131,125 @@ test("Cât două conexiuni se suprapun (schimbarea limbii), traduce doar cea nou
   nou.primeste({ tokens: [traducere(" ultima, de la cea nouă")], finished: true });
   await gata;
   assert.deepEqual(traduceri, [" de la cea nouă", " ultima, de la cea nouă"]);
+});
+
+// ── legătura cu recunoașterea vorbitorilor (recunoastere.ts) ────────────────
+
+/** Fluxul cu o recunoaștere care doar notează ce primește; codurile noi vin pe rând: V1, V2… */
+function fluxCuRecunoastere() {
+  const apeluri: string[] = [];
+  let ctx: ContextFlux | null = null;
+  const rec: LegaturaFlux = {
+    leaga: (c) => {
+      ctx = c;
+      apeluri.push("leaga");
+    },
+    pcm: (_pcm, ms) => apeluri.push(`pcm ${ms}`),
+    token: (cod, start, end) => apeluri.push(`token ${cod} ${start}-${end}`),
+    codNou: (cod) => apeluri.push(`nou ${cod}`),
+    inchide: () => apeluri.push("inchide"),
+    opreste: () => apeluri.push("opreste"),
+  };
+  let n = 0;
+  const ceas = { t: 0 };
+  const f = new FluxTranscriere({
+    cheie: async () => CHEIE,
+    timp: () => ceas.t,
+    codNou: () => `V${++n}`,
+    onToken: () => {},
+    onTraducere: () => {},
+    onProvizoriu: () => {},
+    onStare: () => {},
+    recunoastere: rec,
+  });
+  const context = () => {
+    if (!ctx) throw new Error("recunoașterea nu s-a legat de flux");
+    return ctx;
+  };
+  return { f, apeluri, context, ceas, faraSunet: () => apeluri.filter((a) => !a.startsWith("pcm ")) };
+}
+
+test("Recunoașterea primește sunetul, tokenii finali și codurile noi; un cod legat prin voturi nu e nou", async (t) => {
+  WsFals.toate = [];
+  const { f, apeluri, context, ceas, faraSunet } = fluxCuRecunoastere();
+  t.after(() => {
+    for (const w of WsFals.toate) w.close();
+    return f.opreste();
+  });
+  const config = { language_hints: ["tr"], translation: { type: "one_way", target_language: "ro" } };
+  await f.porneste(config);
+  await liniste();
+  assert.deepEqual(apeluri, ["leaga"]);
+  assert.deepEqual(context().config(), config, "configurația fluxului de acum; traducerea o scoate recunoașterea");
+  for (let i = 0; i < 50; i++) f.trimite(new Int16Array(1600), i * 100);
+  const [vechi] = WsFals.toate;
+  vechi.primeste({
+    tokens: [
+      cuvant(" merhaba", 0),
+      { ...cuvant(" evet", 2000), speaker: "2" },
+      { text: "<end>", is_final: true, speaker: "2", start_ms: 2300, end_ms: 2360 },
+      traducere(" bună"),
+      { text: " provizoriu", start_ms: 2600, is_final: false, speaker: "2" },
+    ],
+  });
+  assert.deepEqual(context().active(), ["V1", "V2"]);
+  // schimbarea limbii: conexiune nouă peste cea veche; vorbitorul ei „A” se leagă de V1 prin voturi
+  ceas.t = 5000;
+  await f.schimba({ language_hints: ["en", "tr"] });
+  await liniste();
+  for (let i = 50; i < 100; i++) f.trimite(new Int16Array(1600), i * 100);
+  const nou = WsFals.toate[1];
+  vechi.primeste({ tokens: [cuvant(" tamam", 6000)] });
+  nou.primeste({
+    tokens: [
+      { ...cuvant(" okay", 1000), speaker: "A" }, // 6000 în ședință: vot pentru V1
+      { ...cuvant(" yes", 4000), speaker: "A" },
+      { ...cuvant(" no", 4500), speaker: "B" },
+    ],
+  });
+  assert.deepEqual(faraSunet(), [
+    "leaga",
+    "nou V1",
+    "token V1 0-300",
+    "nou V2",
+    "token V2 2000-2300",
+    "token V1 6000-6300",
+    "token V1 9000-9300",
+    "nou V3",
+    "token V3 9500-9800",
+  ]);
+  assert.deepEqual(context().active(), ["V1", "V3"], "codurile conexiunii principale de acum");
+  assert.equal(apeluri.filter((a) => a.startsWith("pcm ")).length, 100);
+  void f.pauza(true);
+  f.trimite(new Int16Array(1600), 10_000);
+  assert.ok(!apeluri.includes("pcm 10000"), "în pauză nu pleacă sunet, nici spre bancă");
+});
+
+test("Recunoașterea: replica se închide la pauză, după „<fin>”; la oprire se oprește întâi, iar secundele ei se plătesc ca live", async (t) => {
+  WsFals.toate = [];
+  const { f, apeluri, context, ceas, faraSunet } = fluxCuRecunoastere();
+  // și când o verificare pică: ceasul de întreținere al fluxului n-ar lăsa proba să se încheie
+  t.after(() => {
+    for (const w of WsFals.toate) w.close();
+    return f.opreste();
+  });
+  await f.porneste({ language_hints: ["tr"] });
+  await liniste();
+  for (let i = 0; i < 10; i++) f.trimite(new Int16Array(1600), i * 100);
+  context().platit(20);
+  assert.equal(sec(f.secundeLive), 21, "fluxurile scurte ale recunoașterii intră în secundele live");
+  const ws = WsFals.toate[0];
+  ceas.t = 1000; // ora ședinței merge odată cu sunetul
+  const p = f.pauza(true);
+  assert.ok(!apeluri.includes("inchide"), "ultimele cuvinte vin abia după „finalize”");
+  ws.primeste({ tokens: [cuvant(" son", 900), { text: "<fin>", is_final: true }] });
+  await p;
+  assert.deepEqual(faraSunet().slice(-3), ["nou V1", "token V1 900-1200", "inchide"]);
+  await f.pauza(false);
+  apeluri.length = 0;
+  const gata = f.opreste();
+  assert.deepEqual(apeluri, ["opreste"], "recunoașterea se oprește înainte ca fluxul să-și lase secundele");
+  ws.primeste({ tokens: [cuvant(" bitti", 1000)], finished: true });
+  await gata;
+  assert.deepEqual(apeluri, ["opreste", "token V1 1000-1300", "inchide"], "replica de la oprire intră în bancă");
 });

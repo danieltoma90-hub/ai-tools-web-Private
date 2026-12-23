@@ -415,7 +415,7 @@ def vorbitor(s: dict, cod: str) -> dict:
     v = s["vorbitori"].get(cod)
     if v is None:
         v = {"cod": cod, "nume": "", "cum": "", "org": "", "sugestie": None, "unit_cu": None,
-             "unire_propusa": None, "ver": s["ver"]}
+             "unit_auto": False, "unire_propusa": None, "ver": s["ver"]}
         s["vorbitori"][cod] = v
     return v
 
@@ -439,7 +439,7 @@ def vorbitori_publici(s: dict, seg: list[dict] | None = None) -> list[dict]:
     lista = []
     for cod, v in s["vorbitori"].items():
         d = st.get(cod, {"n": 0, "prima_ms": 0, "sursa": ""})
-        lista.append({**v, "n": d["n"], "prima_ms": d["prima_ms"], "sursa": d["sursa"]})
+        lista.append({"unit_auto": False, **v, "n": d["n"], "prima_ms": d["prima_ms"], "sursa": d["sursa"]})
     lista.sort(key=lambda v: int(v["cod"][1:]) if v["cod"][1:].isdigit() else 999)
     return lista
 
@@ -609,11 +609,14 @@ def _aplica(s: dict, ev: dict) -> None:
         v = vorbitor(s, str(ev.get("cod")))
         tinta = str(ev.get("in"))
         if tinta != v["cod"]:
-            v["unit_cu"], v["unire_propusa"], v["ver"] = tinta, None, s["ver"] + 1
-            _eveniment_transcriere(s, f"— {v['cod']} și {tinta} sunt aceeași persoană —", ms)
+            # „auto”: pagina a recunoscut după voce, după o continuare, un vorbitor vechi sub un cod nou
+            auto = ev.get("auto") is True
+            v["unit_cu"], v["unit_auto"], v["unire_propusa"], v["ver"] = tinta, auto, None, s["ver"] + 1
+            cum = " (recunoscut după voce)" if auto else ""
+            _eveniment_transcriere(s, f"— {v['cod']} și {tinta} sunt aceeași persoană{cum} —", ms)
     elif tip == "separa":
         v = vorbitor(s, str(ev.get("cod")))
-        v["unit_cu"], v["unire_propusa"], v["ver"] = None, None, s["ver"] + 1
+        v["unit_cu"], v["unit_auto"], v["unire_propusa"], v["ver"] = None, False, None, s["ver"] + 1
     elif tip == "moment":
         s["momente"].append({"id": str(ev.get("id") or _id()), "ms": ms, "nota": str(ev.get("nota") or "")[:300]})
         s["pentru_minuta"].append({"id": _id(), "tip": "moment", "ms": ms, "sursa": "utilizator",

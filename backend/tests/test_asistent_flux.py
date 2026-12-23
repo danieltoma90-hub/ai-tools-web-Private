@@ -626,3 +626,28 @@ async def test_din_ciorna_oricare_fila_continua_sau_finalizeaza(client, utilizat
     assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params={"motor": "A"}, json={"timp_ms": 6000})).status_code == 200
     r = await client.post(f"{P}/sesiuni/{sid}/incheie", params={"motor": "B"})
     assert r.status_code == 200, r.text
+
+
+async def test_unirea_dupa_voce_e_marcata_si_se_poate_desface(client, utilizator, depozit_memorie, claude_simulat):
+    """După o continuare, pagina recunoaște după voce un vorbitor vechi sub un cod nou și îi unește
+    singură („auto”). Unirea se vede ca atare (în listă și în linia pentru asistent), merge peste tot ca
+    una făcută de mână și se desface cu „Separă”."""
+    sid = await _sesiune_live(client)
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(1, "V1", 1000, "Bugün onay akışını konuşacağız."), _seg(2, "V4", 60000, "devam ediyoruz")],
+        "ver": 0, "timp_ms": 65000, "evenimente": [
+            {"id": "u1", "tip": "uneste", "cod": "V4", "in": "V1", "auto": True},
+            {"id": "u2", "tip": "uneste", "cod": "V5", "in": "V2"},
+        ]})).json()
+    s = ses._sesiuni[sid]
+    publici = {v["cod"]: v for v in ses.vorbitori_publici(s)}
+    assert publici["V4"]["unit_cu"] == "V1" and publici["V4"]["unit_auto"] is True
+    assert publici["V5"]["unit_cu"] == "V2" and publici["V5"]["unit_auto"] is False
+    assert ses.cod_efectiv(s, "V4") == "V1"
+    linii = [e["text"] for e in s["evenimente"]]
+    assert "— V4 și V1 sunt aceeași persoană (recunoscut după voce) —" in linii
+    assert "— V5 și V2 sunt aceeași persoană —" in linii
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"ver": r["ver"], "timp_ms": 66000, "evenimente": [
+        {"id": "u3", "tip": "separa", "cod": "V4"}]})
+    assert s["vorbitori"]["V4"]["unit_cu"] is None and s["vorbitori"]["V4"]["unit_auto"] is False
+    assert ses.cod_efectiv(s, "V4") == "V4"

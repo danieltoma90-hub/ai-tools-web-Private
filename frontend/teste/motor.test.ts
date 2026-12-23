@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { RezultatCaptare } from "../lib/asistent/audio.ts";
+import type { LegaturaFlux } from "../lib/asistent/recunoastere.ts";
 import type { CheieSoniox } from "../lib/asistent/soniox.ts";
 import type { Segment } from "../lib/asistent/tipuri.ts";
 import {
@@ -182,6 +183,7 @@ type Optiuni = {
   baza?: number;
   soniox?: { live: number; traducere: number; invitati: number };
   incarcare?: (r: number, parte: number) => Promise<void>;
+  recunoastere?: LegaturaFlux;
 };
 
 function scena(o: Optiuni = {}) {
@@ -238,6 +240,7 @@ function scena(o: Optiuni = {}) {
     capatSegmente: () => 0,
     ultimulN: () => 0,
     codNou: () => "V1",
+    recunoastere: o.recunoastere,
     subiect: () => "",
     sursa: () => "",
     la: {
@@ -633,4 +636,18 @@ test("Schimbarea limbii ajunge la flux și la firele invitaților; o pornire ult
   await s.motor.opreste();
   await s.motor.porneste();
   assert.deepEqual(s.fluxuri[1].config.language_hints, ["en", "tr", "ro"]);
+});
+
+test("Recunoașterea vorbitorilor ajunge la fiecare flux pornit, aceeași peste opriri și porniri", async () => {
+  const nimic = () => {};
+  const rec: LegaturaFlux = { leaga: nimic, pcm: nimic, token: nimic, codNou: nimic, inchide: nimic, opreste: nimic };
+  const s = scena({ recunoastere: rec });
+  await s.motor.porneste({ captura: s.captura });
+  await s.motor.opreste();
+  await s.motor.porneste();
+  assert.equal(s.fluxuri.length, 2);
+  assert.ok(
+    s.fluxuri.every((f) => f.opt.recunoastere === rec),
+    "banca de voci și recunoașterea trec de la un flux la următorul"
+  );
 });

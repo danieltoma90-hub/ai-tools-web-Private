@@ -341,7 +341,10 @@ export function ListaVorbitori({
             <div className="pl-9 flex items-center gap-1.5 text-[11px]">
               {v.unit_cu ? (
                 <>
-                  <span>Unit cu {v.unit_cu}.</span>
+                  <span>
+                    Unit cu {v.unit_cu}
+                    {v.unit_auto && <span className="text-slate-500"> · recunoscut după voce</span>}.
+                  </span>
                   <Buton mic tip="fantoma" onClick={() => onUneste(v.cod, null)}>
                     Separă
                   </Buton>

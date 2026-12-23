@@ -10,6 +10,7 @@ import Sedinta from "@/components/asistent/Sedinta";
 import { Etape, Mesaj } from "@/components/asistent/ui";
 import { useAcces } from "@/lib/acces";
 import { api } from "@/lib/asistent/api";
+import { stergeVoci } from "@/lib/asistent/vociIdb";
 import type { Captura, RezultatCaptare } from "@/lib/asistent/audio";
 import type { Sesiune, StareServicii } from "@/lib/asistent/tipuri";
 
@@ -93,6 +94,7 @@ export default function AsistentMinutaPage() {
   async function direct(s: Sesiune) {
     try {
       const { job_id } = await api.incheie(s.id);
+      void stergeVoci(s.id); // fragmentele de voce ale vorbitorilor, dacă le are browserul ăsta
       setJobFinal(job_id);
       setSesiune({ ...s, stare: "procesare" });
     } catch (e) {

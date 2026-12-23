@@ -11,6 +11,7 @@
 // testele (teste/motor.test.ts) să ruleze în Node, cu piese simulate.
 import type { RezultatCaptare } from "./audio";
 import type { FluxInvitati } from "./invitati";
+import type { LegaturaFlux } from "./recunoastere";
 import type { TokenSesiune } from "./segmente";
 import type { CheieSoniox, StareFlux } from "./soniox";
 import type { Invitat, Segment } from "./tipuri";
@@ -78,6 +79,7 @@ export type OptiuniFlux = {
   onTraducere: (text: string, limbaSursa: string) => void;
   onProvizoriu: (text: string, cod: string) => void;
   onStare: (stare: StareFlux, mesaj?: string) => void;
+  recunoastere?: LegaturaFlux;
 };
 
 /** Aceleași opțiuni ca FireInvitati. */
@@ -138,6 +140,8 @@ export type DepsMotor = {
   capatSegmente: () => number;
   ultimulN: () => number;
   codNou: () => string;
+  /** Recunoașterea vorbitorilor după voce: trăiește cât pagina, peste fluxurile pornite de motor. */
+  recunoastere?: LegaturaFlux;
   subiect: () => string;
   sursa: (start: number, end: number) => string;
   la: Anunturi;
@@ -451,6 +455,7 @@ export class MotorSedinta {
           this.fi?.principalProvizoriu(text);
         },
         onStare: (stare, mesaj) => this.d.la.stareFlux(stare, mesaj),
+        recunoastere: this.d.recunoastere,
       });
       this.flux = flux;
       const fi = this.d.fabrici.fire({

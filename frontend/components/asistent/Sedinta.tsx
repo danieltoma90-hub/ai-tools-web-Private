@@ -6,13 +6,19 @@
 // Invitații (PanouInvitati) intră fără cont, cu linkul ședinței, și văd doar traducerea, fiecare în
 // limba lui: firele lor le ține FireInvitati, cu câte un flux Soniox pentru fiecare limbă cerută în
 // afară de a gazdei.
+// După o continuare (Continuă, o reîncărcare, schimbarea limbii), un vorbitor vechi primește cod nou:
+// recunoașterea (lib/asistent/recunoastere.ts) îl leagă după voce de codul vechi, iar rândurile lui
+// arată ca ale aceluia; „Separă” din lista vorbitorilor desface unirea.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, urca } from "@/lib/asistent/api";
 import { Captura, Redare, type RezultatCaptare } from "@/lib/asistent/audio";
 import { FireInvitati, type FluxInvitati } from "@/lib/asistent/invitati";
 import { MotorSedinta, type Dorit, type StareMotor } from "@/lib/asistent/motor";
+import { Recunoastere } from "@/lib/asistent/recunoastere";
 import { Asamblor, Niveluri, sugestieLimba } from "@/lib/asistent/segmente";
 import { FluxTranscriere, type StareFlux } from "@/lib/asistent/soniox";
+import { BancaVoci } from "@/lib/asistent/voci";
+import { depozitVoci } from "@/lib/asistent/vociIdb";
 import {
   LIMBI,
   NUME_LIMBA,
@@ -160,6 +166,10 @@ export default function Sedinta(p: Props) {
     altaFila: !!s0.motor_altul,
     /** Crește de câte ori fila ia locul de înregistrator: un răspuns cerut înainte e vechi. */
     loc: 0,
+    /** Cod → codul cu care s-a unit (din lista vorbitorilor), pentru recunoașterea după voce. */
+    unite: new Map(s0.vorbitori_lista.flatMap((v) => (v.unit_cu ? [[v.cod, v.unit_cu] as const] : []))),
+    /** Codurile unite sau separate de mână: recunoașterea nu le mai atinge. */
+    deMana: new Set<string>(),
   });
   /** Fila tocmai a luat locul de înregistrator (cheia Soniox, continuarea, predarea): nu mai doar
    *  citește. Altfel, un răspuns de dinainte (de exemplu, cât fila care a oprit ședința își mai ține
@@ -180,6 +190,19 @@ export default function Sedinta(p: Props) {
   const laPreluare = useRef<(ciornaPeServer: boolean) => Promise<void>>(async () => {});
   // oprirea pentru moment când altă filă cere înregistrarea, apelată din sincronizare
   const laPredare = useRef<() => Promise<void>>(async () => {});
+  // Recunoașterea vorbitorilor după voce și banca ei de voci: trăiesc cât pagina, peste fluxurile
+  // pornite de motor; banca se păstrează în browser (IndexedDB) peste o reîncărcare.
+  const recRef = useRef<Recunoastere | null>(null);
+  // unirea găsită de recunoaștere, ținută la zi mai jos (pleacă la server ca eveniment)
+  const laRecunoscut = useRef<(cod: string, tinta: string) => void>(() => {});
+  const recunoastere = useCallback((): Recunoastere => {
+    recRef.current ??= new Recunoastere({
+      banca: new BancaVoci({ sid, depozit: depozitVoci }),
+      codEfectiv: (cod) => r.current.unite.get(cod) ?? cod,
+      onRecunoscut: (cod, tinta) => laRecunoscut.current(cod, tinta),
+    });
+    return recRef.current;
+  }, [sid]);
   // Motorul: captura, fluxurile Soniox (gazda și invitații), asamblorul, înregistrarea și ceasul.
   // Pagina îi spune ce vrea („live”, „pauză”, „oprit”), iar el ajunge acolo pas cu pas. Se face o
   // singură dată, la prima folosire (dintr-un efect sau dintr-un clic, nu la randare), din ședința
@@ -217,6 +240,7 @@ export default function Sedinta(p: Props) {
           r.current.coduri.add(c);
           return c;
         },
+        recunoastere: recunoastere(),
         subiect: () => r.current.subiectCurent,
         sursa: (a, b) => r.current.niveluri.sursa(a, b),
         la: {
@@ -274,7 +298,7 @@ export default function Sedinta(p: Props) {
       }
     );
     return motorRef.current;
-  }, [sid, amLocul]);
+  }, [sid, amLocul, recunoastere]);
   const [asistentActiv, setAsistentActiv] = useState(s0.setari.asistent_activ !== false);
 
   const timp = useCallback(() => (p.mod === "reda" ? r.current.virtual : motor().timp()), [p.mod, motor]);
@@ -302,6 +326,17 @@ export default function Sedinta(p: Props) {
     for (const v of vorbitori) if (v.unit_cu && n[v.unit_cu]) n[v.cod] = n[v.unit_cu];
     return n;
   }, [vorbitori]);
+
+  const radacina = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const v of vorbitori) if (v.unit_cu) m[v.cod] = v.unit_cu;
+    return m;
+  }, [vorbitori]);
+
+  // unirile din lista de pe server (și din clicurile de mai jos) ajung la recunoaștere
+  useEffect(() => {
+    r.current.unite = new Map(vorbitoriServer.flatMap((v) => (v.unit_cu ? [[v.cod, v.unit_cu] as const] : [])));
+  }, [vorbitoriServer]);
 
   // ── sincronizarea cu serverul ────────────────────────────────────────────
   const sincronizeaza = useCallback(async () => {
@@ -428,6 +463,21 @@ export default function Sedinta(p: Props) {
   // pauza și reluarea, anunțate de motor, pleacă la server ca evenimente
   useEffect(() => {
     laEveniment.current = (tip) => eveniment(tip);
+  }, [eveniment]);
+
+  // un vorbitor vechi, recunoscut după voce sub un cod nou: rândurile codului nou trec la cel vechi
+  useEffect(() => {
+    laRecunoscut.current = (cod, tinta) => {
+      const x = r.current;
+      if (cod === tinta || x.deMana.has(cod) || x.unite.has(cod)) return;
+      x.unite.set(cod, tinta);
+      setVorbitoriServer((v) =>
+        v.some((y) => y.cod === cod)
+          ? v.map((y) => (y.cod === cod ? { ...y, unit_cu: tinta, unit_auto: true } : y))
+          : [...v, { cod, nume: "", cum: "", org: "", sugestie: null, unit_cu: tinta, unit_auto: true, unire_propusa: null, ver: 0, n: 0, prima_ms: 0, sursa: "" }]
+      );
+      eveniment("uneste", { cod, in: tinta, auto: true });
+    };
   }, [eveniment]);
 
   useEffect(() => {
@@ -873,13 +923,15 @@ export default function Sedinta(p: Props) {
       await trimiteTot();
       setIncheiere("Pornesc transcrierea finală…");
       const { job_id } = await api.incheie(sid);
+      // fragmentele de voce ale vorbitorilor nu mai trebuie: nu rămân nici în pagină, nici în browser
+      void recunoastere().banca.sterge();
       p.onIncheiat(job_id);
     } catch (e) {
       x.inchidere = false;
       setIncheiere("");
       setServer(e instanceof Error ? e.message : "Finalizarea a eșuat; reîncearcă.");
     }
-  }, [sid, motor, trimiteTot, p]);
+  }, [sid, motor, trimiteTot, p, recunoastere]);
 
   // scurtăturile: 1–9 subiectul, M momentul, L limba propusă
   const propunereLimba = useMemo(() => sugestieLimba(segmente, limba, ceas), [segmente, limba, ceas]);
@@ -1279,6 +1331,7 @@ export default function Sedinta(p: Props) {
           deschis={deschis}
           provizoriu={provizoriu}
           nume={nume}
+          radacina={radacina}
           limbaCurenta={limba}
           traducere={traducere}
           treceri={treceri}
@@ -1314,7 +1367,11 @@ export default function Sedinta(p: Props) {
             eveniment("sugestie_respinsa", { cod });
           }}
           onUneste={(cod, cu) => {
-            setVorbitoriServer((v) => v.map((x) => (x.cod === cod ? { ...x, unit_cu: cu } : x)));
+            const x = r.current;
+            x.deMana.add(cod);
+            if (cu) x.unite.set(cod, cu);
+            else x.unite.delete(cod);
+            setVorbitoriServer((v) => v.map((y) => (y.cod === cod ? { ...y, unit_cu: cu, unit_auto: false } : y)));
             eveniment(cu ? "uneste" : "separa", cu ? { cod, in: cu } : { cod });
           }}
           onAsculta={asculta}

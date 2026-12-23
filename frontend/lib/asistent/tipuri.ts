@@ -46,6 +46,8 @@ export type Vorbitor = {
   org: string;
   sugestie: { nume: string; ms: number; citat: string } | null;
   unit_cu: string | null;
+  /** Unirea a făcut-o pagina, recunoscând vocea după o continuare (nu utilizatorul). */
+  unit_auto?: boolean;
   unire_propusa: string | null;
   ver: number;
   n: number;

@@ -7,7 +7,10 @@
 //  - la o cădere de rețea sau la limita de 300 de minute, fluxul se redeschide singur, iar
 //    ultimele secunde se retrimit dintr-un tampon, ca să nu rămână goluri;
 //  - la pauză nu se trimite sunet, doar „keepalive”; vorbirea rămasă provizorie se încheie întâi
-//    cu „finalize”, ca fraza din clipa pauzei să vină întreagă.
+//    cu „finalize”, ca fraza din clipa pauzei să vină întreagă;
+//  - recunoașterea vorbitorilor (opțională, recunoastere.ts) primește sunetul, tokenii finali și
+//    codurile noi, ca după o continuare să lege codul nou al unui vorbitor vechi de cel vechi.
+import type { LegaturaFlux } from "./recunoastere";
 import type { TokenSesiune } from "./segmente";
 
 type TokenRT = {
@@ -96,6 +99,8 @@ export class FluxTranscriere {
       onTraducere: (text: string, limbaSursa: string) => void;
       onProvizoriu: (text: string, cod: string) => void;
       onStare: (stare: StareFlux, mesaj?: string) => void;
+      /** Recunoașterea vorbitorilor după voce; trăiește peste fluxuri, iar fiecare flux nou se leagă de ea. */
+      recunoastere?: LegaturaFlux;
     }
   ) {}
 
@@ -116,6 +121,14 @@ export class FluxTranscriere {
   async porneste(config: Record<string, unknown>): Promise<void> {
     this.config = { ...config };
     this.oprit = false;
+    this.opt.recunoastere?.leaga({
+      cheie: () => this.opt.cheie(),
+      config: () => this.config,
+      active: () => [...(this.primar()?.harta.values() ?? [])],
+      platit: (secunde) => {
+        this.secundePlatite += secunde;
+      },
+    });
     this.opt.onStare("conectare");
     const t = this.opt.timp();
     await this.conecteaza(t, t);
@@ -138,6 +151,7 @@ export class FluxTranscriere {
   /** O bucată de 100 ms de PCM 16 kHz mono, cu ora ei din ședință. */
   trimite(pcm: Int16Array, ms: number): void {
     if (this.oprit || this.inPauza) return;
+    this.opt.recunoastere?.pcm(pcm, ms);
     this.inel.push({ ms, pcm });
     while (this.inel.length && this.inel[0].ms < ms - INEL_MS) this.inel.shift();
     this.secundePlatite += BUCATA_MS / 1000;
@@ -166,12 +180,19 @@ export class FluxTranscriere {
     else if (this.pauzaDe === null && !this.oprit) this.pauzaDe = this.acum();
     this.inPauza = p;
     this.laFin?.();
+    // replica din clipa pauzei intră în banca de voci după ultimele ei cuvinte
+    const inchideReplica = () => {
+      if (this.inPauza) this.opt.recunoastere?.inchide();
+    };
     const c = this.primar();
-    if (!p || !c?.ws || !c.deschisa || c.ws.readyState !== WebSocket.OPEN) return Promise.resolve();
+    if (!p || !c?.ws || !c.deschisa || c.ws.readyState !== WebSocket.OPEN) {
+      if (p) inchideReplica();
+      return Promise.resolve();
+    }
     const ms = this.opt.timp();
     for (let i = 0; i < LINISTE_FINALIZARE; i++) this.trimiteLa(c, new Int16Array(BUCATA_MS * 16), ms + i * BUCATA_MS);
     c.ws.send(JSON.stringify({ type: "finalize" }));
-    return new Promise((ok) => {
+    return new Promise<void>((ok) => {
       const gata = () => {
         clearTimeout(ceas);
         if (this.laFin === gata) this.laFin = null;
@@ -179,10 +200,12 @@ export class FluxTranscriere {
       };
       const ceas = setTimeout(gata, FINALIZARE_MS);
       this.laFin = gata;
-    });
+    }).then(inchideReplica);
   }
 
   async opreste(): Promise<void> {
+    // recunoașterea în curs se oprește și se plătește acum: după oprire, fluxul își lasă secundele
+    this.opt.recunoastere?.opreste();
     this.incheiePauza();
     this.oprit = true;
     this.laFin?.();
@@ -213,6 +236,8 @@ export class FluxTranscriere {
     );
     this.cons = [];
     this.principalaLaOprire = null;
+    // ultimele cuvinte, venite după oprire, își pun replica în bancă
+    this.opt.recunoastere?.inchide();
     this.opt.onStare("oprit");
   }
 
@@ -449,6 +474,7 @@ export class FluxTranscriere {
         this.istoric.push(tok);
         while (this.istoric.length && this.istoric[0].end < end - 20_000) this.istoric.shift();
         this.ultimFinalMs = Math.max(this.ultimFinalMs, end);
+        this.opt.recunoastere?.token(tok.v, start, end);
       }
       this.opt.onToken(tok);
     }
@@ -495,6 +521,7 @@ export class FluxTranscriere {
     if (!ales) {
       // prima conexiune: etichetele motorului devin coduri în ordinea apariției
       ales = this.opt.codNou();
+      this.opt.recunoastere?.codNou(ales);
     }
     c.harta.set(eticheta, ales);
     return ales;
