@@ -42,6 +42,13 @@ export async function proxy(request: NextRequest) {
   const authenticated = hasValidSession(token) || canRefresh;
 
   if (!authenticated && !isPublic) {
+    // O cerere către API primește 401, nu pagina de login: fetch ar urma redirecționarea, ar primi
+    // HTML-ul paginii de login, iar pagina n-ar afla că sesiunea s-a încheiat (de exemplu după
+    // „Ieșire” din altă filă, cu o ședință live care înregistra mai departe). Cu 401, lib/api.ts și
+    // lib/asistent/api.ts trimit pagina la /login.
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.redirect(new URL("/login", request.url));
   }
   // Aplicația tocmai a trimis utilizatorul aici fiindcă sesiunea i-a fost
