@@ -1,5 +1,7 @@
 // Apelurile Asistentului de minută spre backend, prin proxy-ul Vercel (cereri scurte).
 import { pollJob, type JobStatus } from "@/lib/poll";
+import { idFila } from "./fila";
+import { corpPlecare, type LotPlecare } from "./plecare";
 import type {
   Comparatie,
   DocContext,
@@ -21,6 +23,9 @@ import type {
 } from "./tipuri";
 
 const B = "/api/proxy/asistent-minuta";
+/** Cererile care înregistrează sau schimbă starea ședinței poartă id-ul filei: serverul lasă o singură
+ *  filă să înregistreze (vezi lib/asistent/fila.ts). */
+const cuFila = (cale: string) => `${cale}${cale.includes("?") ? "&" : "?"}motor=${encodeURIComponent(idFila())}`;
 
 async function cere<T>(cale: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${B}${cale}`, init);
@@ -103,7 +108,7 @@ export const api = {
     cere<{ sesiuni: RezumatSesiune[]; parteneri: Partener[]; audio_total_bytes: number }>("/sesiuni"),
   sesiuneNoua: (partener_id: string, subiect: string, din_sesiune = "") =>
     cere<Sesiune>("/sesiuni", json("POST", { partener_id, subiect, din_sesiune })),
-  sesiune: (sid: string) => cere<Sesiune>(`/sesiuni/${sid}`),
+  sesiune: (sid: string) => cere<Sesiune>(cuFila(`/sesiuni/${sid}`)),
   modifica: (
     sid: string,
     corp: { subiect?: string; setari?: Partial<Setari>; agenda?: (string | Partial<SubiectAgenda>)[]; context?: DocContext[] }
@@ -120,11 +125,11 @@ export const api = {
   /** Cheia unui flux live: fără `traducere`, fluxul gazdei; cu ea, un flux pentru invitații din limba aceea. */
   soniox: (sid: string, traducere = "") =>
     cere<{ api_key: string; expira: string; ws_url: string; model: string; config: Record<string, unknown> }>(
-      `/sesiuni/${sid}/soniox${traducere ? `?traducere=${traducere}` : ""}`,
+      cuFila(`/sesiuni/${sid}/soniox${traducere ? `?traducere=${traducere}` : ""}`),
       { method: "POST" }
     ),
   semneazaAudio: (sid: string, r: number, parte: number, bytes: number, start_ms: number) =>
-    cere<Semnat>(`/sesiuni/${sid}/audio/semnat`, json("POST", { r, parte, bytes, start_ms })),
+    cere<Semnat>(cuFila(`/sesiuni/${sid}/audio/semnat`), json("POST", { r, parte, bytes, start_ms })),
   audioUrls: (sid: string, r: number) => cere<{ urls: string[] }>(`/sesiuni/${sid}/audio/${r}`),
   live: (
     sid: string,
@@ -134,15 +139,33 @@ export const api = {
       ver: number;
       timp_ms: number;
       soniox_s: { live: number; traducere: number; invitati?: number };
+      /** Fila trimite sunet acum (își ține locul de înregistrator). */
+      inregistrez: boolean;
     }
-  ) => cere<RaspunsLive>(`/sesiuni/${sid}/live`, json("POST", lot)),
+  ) => cere<RaspunsLive>(cuFila(`/sesiuni/${sid}/live`), json("POST", lot)),
   intrebare: (sid: string, text: string, cu_manual: boolean) =>
     cere<{ id: string }>(`/sesiuni/${sid}/intrebare`, json("POST", { text, cu_manual })),
-  incheie: (sid: string) => cere<Job>(`/sesiuni/${sid}/incheie`, { method: "POST" }),
+  incheie: (sid: string) => cere<Job>(cuFila(`/sesiuni/${sid}/incheie`), { method: "POST" }),
   /** Ședința oprită pentru moment (ciornă), după ce pagina a oprit sunetul și a trimis ultimele fraze. */
-  ciorna: (sid: string, timp_ms: number) => cere<StareScurta>(`/sesiuni/${sid}/ciorna`, json("POST", { timp_ms })),
+  ciorna: (sid: string, timp_ms: number) => cere<StareScurta>(cuFila(`/sesiuni/${sid}/ciorna`), json("POST", { timp_ms })),
+  /** La închiderea paginii (fila, reîncărcarea): ultimul lot și ciorna, într-o singură cerere care pleacă
+   *  și după ce pagina s-a închis. Răspunsul nu-l mai citește nimeni. */
+  ciornaLaPlecare: (sid: string, lot: LotPlecare): void => {
+    void fetch(`${B}${cuFila(`/sesiuni/${sid}/ciorna`)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: corpPlecare(lot),
+      keepalive: true,
+    }).catch(() => {});
+  },
   /** Ciorna devine iar ședință live; pagina pornește apoi sunetul. */
-  continua: (sid: string) => cere<StareScurta>(`/sesiuni/${sid}/continua`, { method: "POST" }),
+  continua: (sid: string) => cere<StareScurta>(cuFila(`/sesiuni/${sid}/continua`), { method: "POST" }),
+  /** „Preia înregistrarea aici”, cerut cât fila așteaptă: `predat` dacă nicio altă filă nu mai ține
+   *  locul; altfel aceea oprește ședința pentru moment (`stare` devine „ciorna”), iar fila o continuă. */
+  preiaInregistrarea: (sid: string) => cere<StareScurta & { predat: boolean }>(cuFila(`/sesiuni/${sid}/motor`), { method: "POST" }),
+  /** Fila care înregistra predă locul filei care l-a cerut, după ce și-a oprit sunetul și și-a trimis
+   *  tot; ședința rămâne în curs. */
+  preda: (sid: string, timp_ms: number) => cere<StareScurta>(cuFila(`/sesiuni/${sid}/predare`), json("POST", { timp_ms })),
 
   /** Deschide linkul invitaților sau îl schimbă (cei intrați cu cel vechi ies). */
   deschideLink: (sid: string) => cere<StareInvitati>(`/sesiuni/${sid}/link`, { method: "POST" }),

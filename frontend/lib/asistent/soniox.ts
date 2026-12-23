@@ -76,13 +76,21 @@ export class FluxTranscriere {
   private incercari = 0;
   /** Pauza care așteaptă „<fin>” după „finalize”. */
   private laFin: (() => void) | null = null;
-  secundeLive = 0;
+  /** Conexiunea principală din clipa opririi: traducerea ultimelor cuvinte vine pe ea, după ce s-a
+   *  anunțat sfârșitul sunetului (și conexiunea nu mai e „principală”). */
+  private principalaLaOprire: Conexiune | null = null;
+  /** Secundele de sunet trimise, plus pauzele încheiate. */
+  private secundePlatite = 0;
+  /** Clipa (după `acum`) în care a început pauza în curs; null în afara pauzei. */
+  private pauzaDe: number | null = null;
   secundeTraducere = 0;
 
   constructor(
     private readonly opt: {
       cheie: () => Promise<CheieSoniox>;
       timp: () => number;
+      /** Ceasul de perete, în ms (implicit performance.now), pentru durata pauzelor. */
+      acum?: () => number;
       codNou: () => string;
       onToken: (t: TokenSesiune) => void;
       onTraducere: (text: string, limbaSursa: string) => void;
@@ -94,6 +102,15 @@ export class FluxTranscriere {
   get traducere(): string {
     const t = this.config.translation as { target_language?: string } | undefined;
     return t?.target_language ?? "";
+  }
+
+  /**
+   * Secundele pe care le plătește Soniox: sunetul trimis și pauzele. Soniox taxează tot timpul cât
+   * fluxul e deschis, iar în pauză fluxul rămâne deschis (cu „keepalive”). Pauza în curs se numără
+   * pe loc. Traducerea se plătește după textul tradus, deci pauza nu intră în secundeTraducere.
+   */
+  get secundeLive(): number {
+    return this.secundePlatite + (this.pauzaDe === null ? 0 : (this.acum() - this.pauzaDe) / 1000);
   }
 
   async porneste(config: Record<string, unknown>): Promise<void> {
@@ -123,7 +140,7 @@ export class FluxTranscriere {
     if (this.oprit || this.inPauza) return;
     this.inel.push({ ms, pcm });
     while (this.inel.length && this.inel[0].ms < ms - INEL_MS) this.inel.shift();
-    this.secundeLive += BUCATA_MS / 1000;
+    this.secundePlatite += BUCATA_MS / 1000;
     if (this.traducere) this.secundeTraducere += BUCATA_MS / 1000;
     for (const c of this.cons) {
       if (c.terminata) continue;
@@ -145,6 +162,8 @@ export class FluxTranscriere {
    * reluare. Se împlinește când vine „<fin>” sau după FINALIZARE_MS.
    */
   pauza(p: boolean): Promise<void> {
+    if (!p) this.incheiePauza();
+    else if (this.pauzaDe === null && !this.oprit) this.pauzaDe = this.acum();
     this.inPauza = p;
     this.laFin?.();
     const c = this.primar();
@@ -164,10 +183,12 @@ export class FluxTranscriere {
   }
 
   async opreste(): Promise<void> {
+    this.incheiePauza();
     this.oprit = true;
     this.laFin?.();
     if (this.ceas) clearInterval(this.ceas);
     this.ceas = null;
+    this.principalaLaOprire = this.primar() ?? null;
     await Promise.all(
       this.cons
         .filter((c) => !c.terminata)
@@ -191,10 +212,22 @@ export class FluxTranscriere {
         )
     );
     this.cons = [];
+    this.principalaLaOprire = null;
     this.opt.onStare("oprit");
   }
 
   // ── intern ──────────────────────────────────────────────────────────────
+
+  private acum(): number {
+    return this.opt.acum ? this.opt.acum() : performance.now();
+  }
+
+  /** Pauza în curs trece în secundele plătite (la reluare sau la oprire). */
+  private incheiePauza() {
+    if (this.pauzaDe === null) return;
+    this.secundePlatite += (this.acum() - this.pauzaDe) / 1000;
+    this.pauzaDe = null;
+  }
 
   private primar(): Conexiune | undefined {
     return [...this.cons].reverse().find((c) => !c.terminata && c.acceptaPana === Infinity);
@@ -368,8 +401,11 @@ export class FluxTranscriere {
     // în șir, ca să ajungă la fraza pe care o traduce, nu la una începută după ea.
     let bucata = "";
     let limbaBucatii = "";
+    // traduce o singură conexiune (cât se suprapun două, doar cea nouă), iar la oprire tot ea, până
+    // la ultimul mesaj
+    const traduce = c === this.primar() || c === this.principalaLaOprire;
     const trimiteBucata = () => {
-      if (bucata && c === this.primar()) this.opt.onTraducere(bucata, limbaBucatii);
+      if (bucata && traduce) this.opt.onTraducere(bucata, limbaBucatii);
       bucata = "";
     };
     for (const t of tokeni) {

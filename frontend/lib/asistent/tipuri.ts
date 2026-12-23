@@ -194,6 +194,8 @@ export type Sesiune = {
   /** Secundele Soniox de până acum: fluxurile pornite după o reîncărcare sau o ciornă numără în continuare. */
   cost?: { soniox_live_s?: number; soniox_traducere_s?: number; soniox_invitati_s?: number };
   final_date?: Final | null;
+  /** La citirea ședinței: altă filă (sau alt dispozitiv) o înregistrează acum. */
+  motor_altul?: boolean;
   /** Linkul invitaților (văd doar traducerea live, fiecare în limba lui), cât ședința e live. */
   link?: LinkInvitati | null;
 };
@@ -250,6 +252,10 @@ export type RaspunsLive = {
   scanare: { in_curs: boolean; ultima_ms: number; n: number; eroare: string };
   cost: Cost;
   stare: StareSesiune;
+  /** Altă filă (sau alt dispozitiv) înregistrează ședința: fila asta doar citește. */
+  motor_altul?: boolean;
+  /** Altă filă a cerut înregistrarea: fila asta oprește ședința pentru moment, iar aceea o continuă. */
+  predare?: boolean;
 };
 
 export type StareServicii = {
@@ -304,6 +310,32 @@ export function hms(ms: number): string {
   const m = Math.floor((s % 3600) / 60);
   const x = s % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`;
+}
+
+// Serverul salvează momentele în UTC („2026-12-22T17:33:05+00:00”); pagina le arată în ora
+// calculatorului (România: UTC+2 iarna, UTC+3 vara). Formatul rămâne cel de până acum.
+function moment(iso?: string | null): Date | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+const doua = (n: number) => String(n).padStart(2, "0");
+
+/** „19:33” */
+export function oraLocala(iso?: string | null): string {
+  const d = moment(iso);
+  return d ? `${doua(d.getHours())}:${doua(d.getMinutes())}` : "—";
+}
+
+/** „2026-12-22” */
+export function dataLocala(iso?: string | null): string {
+  const d = moment(iso);
+  return d ? `${d.getFullYear()}-${doua(d.getMonth() + 1)}-${doua(d.getDate())}` : "—";
+}
+
+/** „2026-12-22 19:33” */
+export function dataOraLocala(iso?: string | null): string {
+  return moment(iso) ? `${dataLocala(iso)} ${oraLocala(iso)}` : "—";
 }
 
 export function idNou(): string {

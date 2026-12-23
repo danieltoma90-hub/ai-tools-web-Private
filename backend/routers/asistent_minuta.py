@@ -237,12 +237,21 @@ async def sesiune_noua(req: SesiuneNoua, user=Depends(cere)):
 
 
 @router.get("/sesiuni/{sid}")
-async def citeste_sesiune(sid: str, user=Depends(cere)):
+async def citeste_sesiune(sid: str, motor: str = "", user=Depends(cere)):
     s = await _ses(user, sid)
     final = None
     if s["stare"] in ("finala", "transcrisa", "procesare"):
         final = await asyncio.to_thread(depozit.citeste_json, f"{depozit.cale_sesiune(s['email'], sid)}/final.json")
-    return {**ses.public(s), "final_date": final}
+    return {**ses.public(s), "final_date": final, "motor_altul": ses.motor_altul(s, motor)}
+
+
+# `motor` (pe drumurile de mai jos): id-ul filei din care vine cererea; vezi ses.motor_altul
+ALTA_FILA = "Ședința se înregistrează în altă filă sau pe alt dispozitiv."
+
+
+def _doar_fila_care_inregistreaza(s: dict, motor: str) -> None:
+    if ses.motor_altul(s, motor):
+        raise HTTPException(status_code=409, detail=ALTA_FILA)
 
 
 class SesiuneModif(BaseModel):
@@ -355,7 +364,7 @@ async def porneste(sid: str, req: PornireIn, user=Depends(cere)):
 
 
 @router.post("/sesiuni/{sid}/soniox")
-async def cheie_soniox(sid: str, traducere: str = "", user=Depends(cere)):
+async def cheie_soniox(sid: str, traducere: str = "", motor: str = "", user=Depends(cere)):
     """Cheia unui flux live. Fără `traducere`: fluxul gazdei, în limba aleasă de ea. Cu `traducere`:
     un flux pentru invitații care citesc în limba aceea (o cheie pe flux: Soniox o folosește o dată)."""
     s = await _ses(user, sid)
@@ -363,6 +372,8 @@ async def cheie_soniox(sid: str, traducere: str = "", user=Depends(cere)):
         raise HTTPException(status_code=409, detail="Ședința nu e pornită.")
     if traducere and traducere not in inv.LIMBI:
         raise HTTPException(status_code=422, detail="Traducerea poate fi în tr, en sau ro.")
+    _doar_fila_care_inregistreaza(s, motor)
+    ses.ia_locul(s, motor)
     config = fin.config_soniox(s, cu_traducere=True, live=True)
     if traducere:
         config["translation"] = {"type": "one_way", "target_language": traducere}
@@ -382,14 +393,23 @@ class AudioIn(BaseModel):
 
 
 @router.post("/sesiuni/{sid}/audio/semnat")
-async def semneaza_audio(sid: str, req: AudioIn, user=Depends(cere)):
+async def semneaza_audio(sid: str, req: AudioIn, motor: str = "", user=Depends(cere)):
     s = await _ses(user, sid)
     if s["stare"] != "live":
         raise HTTPException(status_code=409, detail="Ședința nu e pornită.")
     rulare = next((x for x in s["audio"]["rulari"] if x["r"] == req.r), None)
     if rulare is None:
+        # o rulare nouă doar din fila care înregistrează; bucățile unei rulări începute se primesc și
+        # după o preluare, ca sunetul de dinaintea ei să nu se piardă
+        _doar_fila_care_inregistreaza(s, motor)
         rulare = {"r": req.r, "start_ms": max(0, req.start_ms), "parti": 0, "bytes": 0}
+        if motor:
+            rulare["fila"] = motor
         s["audio"]["rulari"].append(rulare)
+    elif motor and rulare.get("fila", motor) != motor:
+        # același număr ales de două file (rularea celeilalte nu urcase încă nimic): bucățile uneia
+        # le-ar acoperi pe ale celeilalte
+        raise HTTPException(status_code=409, detail=ALTA_FILA)
     rulare["parti"] = max(rulare["parti"], req.parte + 1)
     rulare["bytes"] += max(0, req.bytes)
     ses.schimbat(s)
@@ -418,36 +438,59 @@ class LotLive(BaseModel):
     ver: int = 0
     timp_ms: int = 0
     soniox_s: dict = Field(default_factory=dict)
+    # fila trimite sunet acum: își reînnoiește locul de înregistrator
+    inregistrez: bool = False
 
 
-@router.post("/sesiuni/{sid}/live")
-async def live(sid: str, lot: LotLive, user=Depends(cere)):
-    """Lotul paginii. În ciornă se primește tot (ce face gazda între timp și ultimele fraze rămase
-    netrimise la oprire); asistentul nu scanează însă nimic cât ședința e oprită."""
-    s = await _ses(user, sid)
-    if not ses.in_sedinta(s):
-        return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"]}
-    ses.adauga_segmente(s, lot.segmente)
-    ses.aplica_evenimente(s, lot.evenimente)
-    s["durata_ms"] = max(s.get("durata_ms", 0), int(lot.timp_ms or 0))
+def _aplica_lot(s: dict, segmente: list[dict], evenimente: list[dict], timp_ms: int, soniox_s: dict) -> None:
+    """Frazele, schimbările și secundele Soniox trimise de pagină: la fiecare sincronizare și, la
+    închiderea paginii, odată cu ciorna."""
+    ses.adauga_segmente(s, segmente)
+    ses.aplica_evenimente(s, evenimente)
+    s["durata_ms"] = max(s.get("durata_ms", 0), int(timp_ms or 0))
     for cheie, camp in (("live", "soniox_live_s"), ("traducere", "soniox_traducere_s"),
                         ("invitati", "soniox_invitati_s")):
         try:
-            s["cost"][camp] = max(s["cost"].get(camp, 0.0), float(lot.soniox_s.get(cheie) or 0))
+            s["cost"][camp] = max(s["cost"].get(camp, 0.0), float(soniox_s.get(cheie) or 0))
         except (TypeError, ValueError):
             pass
-    motiv = ai.scanare_datorata(s, int(lot.timp_ms or 0))
+
+
+@router.post("/sesiuni/{sid}/live")
+async def live(sid: str, lot: LotLive, motor: str = "", user=Depends(cere)):
+    """Lotul paginii. În ciornă se primește tot (ce face gazda între timp și ultimele fraze rămase
+    netrimise la oprire); asistentul nu scanează însă nimic cât ședința e oprită. Din fila care doar
+    citește (altă filă înregistrează) intră doar ce schimbă gazda: frazele, ceasul și secundele Soniox
+    le trimite fila care înregistrează, iar ale unei file care a pierdut locul s-ar dubla cu ale ei."""
+    s = await _ses(user, sid)
+    altul = ses.motor_altul(s, motor)
+    # altă filă a cerut înregistrarea: fila asta își oprește sunetul și predă locul (/predare)
+    predare = s["stare"] == "live" and ses.predare_ceruta(s, motor)
+    if not ses.in_sedinta(s):
+        return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"], "motor_altul": altul, "predare": predare}
+    if altul:
+        _aplica_lot(s, [], lot.evenimente, 0, {})
+    else:
+        if lot.inregistrez:
+            ses.ia_locul(s, motor)
+        _aplica_lot(s, lot.segmente, lot.evenimente, lot.timp_ms, lot.soniox_s)
+    motiv = None if altul else ai.scanare_datorata(s, int(lot.timp_ms or 0))
     if motiv:
         bloc = await _bloc_context(s)
         ses.runtime(s)["scan"] = ai.porneste_in_fundal(ai.scaneaza(s, motiv, bloc))
     await ses.salveaza(s)
-    return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"]}
+    return {**ses.raspuns_live(s, lot.ver), "stare": s["stare"], "motor_altul": altul, "predare": predare}
 
 
 # ── ciorna: oprirea pentru moment și continuarea ────────────────────────────
 
 class CiornaIn(BaseModel):
     timp_ms: int = Field(0, ge=0)
+    # la închiderea paginii, ultimul lot vine odată cu ciorna, într-o singură cerere: marcajul
+    # opririi se așază după ultima frază
+    segmente: list[dict] = Field(default_factory=list)
+    evenimente: list[dict] = Field(default_factory=list)
+    soniox_s: dict = Field(default_factory=dict)
 
 
 def _stare_scurta(s: dict) -> dict:
@@ -456,32 +499,85 @@ def _stare_scurta(s: dict) -> dict:
 
 
 @router.post("/sesiuni/{sid}/ciorna")
-async def opreste_pentru_moment(sid: str, req: CiornaIn, user=Depends(cere)):
+async def opreste_pentru_moment(sid: str, req: CiornaIn, motor: str = "", user=Depends(cere)):
     """Ședința oprită pentru moment (o pauză lungă): pagina a oprit deja sunetul, fluxurile Soniox și
-    înregistrarea și a trimis ultimele fraze. Rămâne la „În ședință”, de unde se continuă sau se
-    finalizează; se scrie pe loc, ca pagina să poată fi închisă."""
+    înregistrarea și a trimis ultimele fraze (sau le trimite acum, dacă se închide). Rămâne la „În
+    ședință”, de unde se continuă sau se finalizează; se scrie pe loc, ca pagina să poată fi închisă."""
     s = await _ses(user, sid)
     if s["stare"] == "ciorna":
         return _stare_scurta(s)
     if s["stare"] != "live":
         raise HTTPException(status_code=409, detail="Doar o ședință în curs se poate opri pentru moment.")
+    _doar_fila_care_inregistreaza(s, motor)
+    _aplica_lot(s, req.segmente, req.evenimente, req.timp_ms, req.soniox_s)
     ses.opreste_pentru_moment(s, req.timp_ms)
+    # locul rămâne încă MOTOR_S la fila care a oprit: o filă care înregistra fără să știe că i s-a
+    # preluat locul află la următoarea sincronizare că trebuie să se oprească (fila care a trimis
+    # ciorna, de exemplu înainte de reîncărcare, continuă însă ședința, fiind aceeași filă)
+    ses.elibereaza_locul(s)
+    ses.ia_locul(s, motor)
     await ses.salveaza(s, fortat=True)
     await asyncio.to_thread(ses.actualizeaza_index, s)
     return _stare_scurta(s)
 
 
 @router.post("/sesiuni/{sid}/continua")
-async def continua(sid: str, user=Depends(cere)):
-    """Ciorna devine iar ședință live; pagina pornește apoi sunetul și fluxurile."""
+async def continua(sid: str, motor: str = "", user=Depends(cere)):
+    """Ciorna devine iar ședință live; pagina pornește apoi sunetul și fluxurile. Din ciornă continuă
+    oricare filă, iar ea devine cea care înregistrează."""
     s = await _ses(user, sid)
     if s["stare"] == "live":
+        _doar_fila_care_inregistreaza(s, motor)
+        ses.ia_locul(s, motor)
         return _stare_scurta(s)
     if s["stare"] != "ciorna":
         raise HTTPException(status_code=409, detail="Ședința nu e oprită pentru moment.")
     ses.continua(s)
+    ses.ia_locul(s, motor)
+    ses.renunta_la_preluare(s)
     await ses.salveaza(s, fortat=True)
     await asyncio.to_thread(ses.actualizeaza_index, s)
+    return _stare_scurta(s)
+
+
+@router.post("/sesiuni/{sid}/motor")
+async def preia_inregistrarea(sid: str, motor: str = "", user=Depends(cere)):
+    """„Preia înregistrarea aici”, cerut din secundă în secundă cât pagina așteaptă. Cât altă filă ține
+    locul, cererea doar se notează (`predat`: false): fila aceea află la următoarea sincronizare, își
+    oprește sunetul, își trimite tot și predă locul (/predare). Fără altă filă care înregistrează,
+    locul se dă pe loc (`predat`: true). Dacă ședința a fost oprită între timp pentru moment, pagina o
+    continuă din ciornă."""
+    s = await _ses(user, sid)
+    if not motor:
+        raise HTTPException(status_code=422, detail="Lipsește id-ul filei.")
+    if s["stare"] == "ciorna":
+        return {**_stare_scurta(s), "predat": False}
+    if s["stare"] != "live":
+        raise HTTPException(status_code=409, detail="Ședința nu e pornită.")
+    if ses.motor_altul(s, motor):
+        ses.cere_preluarea(s, motor)
+        return {**_stare_scurta(s), "predat": False}
+    ses.ia_locul(s, motor)
+    ses.renunta_la_preluare(s)
+    return {**_stare_scurta(s), "predat": True}
+
+
+class PredareIn(BaseModel):
+    timp_ms: int = Field(0, ge=0)
+
+
+@router.post("/sesiuni/{sid}/predare")
+async def preda_inregistrarea(sid: str, req: PredareIn, motor: str = "", user=Depends(cere)):
+    """Fila care înregistra și-a oprit sunetul la cererea altei file, și-a urcat înregistrarea și și-a
+    trimis ultimele fraze: locul trece la fila care l-a cerut, iar ședința rămâne în curs, de unde o
+    continuă aceea (fără ciornă între ele: o filă care s-ar sincroniza atunci ar vedea ședința oprită)."""
+    s = await _ses(user, sid)
+    if s["stare"] != "live":
+        return _stare_scurta(s)
+    _doar_fila_care_inregistreaza(s, motor)
+    s["durata_ms"] = max(s.get("durata_ms", 0), req.timp_ms)
+    ses.preda_locul(s)
+    await ses.salveaza(s)
     return _stare_scurta(s)
 
 
@@ -559,10 +655,13 @@ def _consum_live(s: dict) -> claude.Consum:
 
 
 @router.post("/sesiuni/{sid}/incheie")
-async def incheie(sid: str, background: BackgroundTasks, user=Depends(cere)):
+async def incheie(sid: str, background: BackgroundTasks, motor: str = "", user=Depends(cere)):
     s = await _ses(user, sid)
     if s["stare"] not in ("live", "ciorna", "transcrisa", "finala", "procesare"):
         raise HTTPException(status_code=409, detail="Ședința nu a pornit.")
+    if s["stare"] == "live":
+        _doar_fila_care_inregistreaza(s, motor)  # din ciornă finalizează oricare filă
+    ses.elibereaza_locul(s)
     rt = ses.runtime(s)
     if rt.get("scan") and not rt["scan"].done():
         try:

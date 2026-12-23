@@ -9,8 +9,10 @@ import { Redare } from "@/lib/asistent/audio";
 import {
   COD_LIMBA,
   culoareVorbitor,
+  dataLocala,
   etichetaVorbitor,
   hms,
+  oraLocala,
   type Comparatie,
   type Final,
   type ItemMinuta,
@@ -671,13 +673,13 @@ function Salvata({ s, rata, onSters }: { s: Sesiune; rata: Record<string, { cuvi
     <Pas titlu="Ședința salvată">
       <div className="grid gap-1 text-xs md:grid-cols-2">
         <p>
-          <b>Unde:</b> {s.partener.nume} › {s.creat.slice(0, 10)} · {s.subiect || "fără subiect"}
+          <b>Unde:</b> {s.partener.nume} › {dataLocala(s.creat)} · {s.subiect || "fără subiect"}
         </p>
         <p>
           <b>La următoarea ședință:</b> apare în „Context din baza de date”
         </p>
         <p>
-          <b>Acordul de înregistrare:</b> {s.acord ? `confirmat la ${s.acord.ora.slice(11, 16)}` : s.sursa === "live" ? "—" : "înregistrare încărcată"}
+          <b>Acordul de înregistrare:</b> {s.acord ? `confirmat la ${oraLocala(s.acord.ora)}` : s.sursa === "live" ? "—" : "înregistrare încărcată"}
         </p>
         <p>
           <b>Înregistrarea:</b> păstrată până ștergi ședința

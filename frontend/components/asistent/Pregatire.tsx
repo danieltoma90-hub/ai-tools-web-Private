@@ -9,6 +9,8 @@ import { convertesteLaOpus, esteVtt, mb, MAX_FISIER_CONVERTIT } from "@/lib/asis
 import {
   LIMBI,
   NUME_LIMBA,
+  dataLocala,
+  dataOraLocala,
   hms,
   type DocContext,
   type Fisa,
@@ -121,7 +123,7 @@ function Start({ stare, onSesiune, onDeschide, onReincarcaStare }: Props) {
         {anterioara && (
           <Bifa checked={rapid} onChange={setRapid}>
             <b>Pornire rapidă:</b> iau participanții, glosarul, limbile, modelul, manualele și contextul de la ședința din{" "}
-            {anterioara.creat.slice(0, 10)} („{anterioara.subiect || "fără subiect"}”).
+            {dataLocala(anterioara.creat)} („{anterioara.subiect || "fără subiect"}”).
           </Bifa>
         )}
         {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
@@ -156,7 +158,7 @@ function Start({ stare, onSesiune, onDeschide, onReincarcaStare }: Props) {
             <tbody>
               {lista.map((s) => (
                 <tr key={s.id} className="border-t border-slate-100">
-                  <td className="py-1.5 tabular-nums">{s.creat.slice(0, 16).replace("T", " ")}</td>
+                  <td className="py-1.5 tabular-nums">{dataOraLocala(s.creat)}</td>
                   <td>{s.partener.nume}</td>
                   <td className="max-w-[260px] truncate">{s.subiect || "—"}</td>
                   <td>

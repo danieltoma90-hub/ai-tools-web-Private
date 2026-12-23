@@ -1,17 +1,29 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+
+// Hash-ul nu anunta schimbari aici: se citeste o data, in browser.
+const faraAbonare = () => () => {};
+
+/** Linkul e bun doar cu `access_token` si fara `error_description`. */
+function linkInvalid(params: URLSearchParams): boolean {
+  return !!params.get("error_description") || !params.get("access_token");
+}
 
 export default function AuthCallback() {
-  const [msg, setMsg] = useState("Se procesează...");
+  // Pe server (si la hidratare) hash-ul nu exista: `null` = „Se procesează...”.
+  const hash = useSyncExternalStore(
+    faraAbonare,
+    () => window.location.hash.substring(1),
+    () => null
+  );
+  const invalid = hash !== null && linkInvalid(new URLSearchParams(hash));
 
   useEffect(() => {
-    const hash = window.location.hash.substring(1);
+    if (hash === null) return;
     const params = new URLSearchParams(hash);
     const access_token = params.get("access_token");
-    const error = params.get("error_description");
 
-    if (error || !access_token) {
-      setMsg("Link invalid sau expirat.");
+    if (linkInvalid(params)) {
       // linkul (de resetare sau de invitație) a expirat: utilizatorul își cere singur unul nou
       setTimeout(() => {
         window.location.href = "/login/parola-uitata?eroare=link_expirat";
@@ -49,11 +61,11 @@ export default function AuthCallback() {
       .catch(() => {
         window.location.href = "/login?error=server_error";
       });
-  }, []);
+  }, [hash]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-      <p className="text-slate-500 text-sm">{msg}</p>
+      <p className="text-slate-500 text-sm">{invalid ? "Link invalid sau expirat." : "Se procesează..."}</p>
     </div>
   );
 }

@@ -24,14 +24,19 @@ export default function JurnalErori() {
   const [intrari, setIntrari] = useState<IntrareJurnal[] | null>(null);
   const [eroare, setEroare] = useState("");
 
-  function incarca() {
-    setEroare("");
+  function citeste() {
     getJurnalErori()
       .then((r) => setIntrari(r.intrari))
       .catch((e) => setEroare(e instanceof Error ? e.message : "Jurnalul nu a putut fi citit"));
   }
 
-  useEffect(incarca, []);
+  function incarca() {
+    setEroare("");
+    citeste();
+  }
+
+  // La prima citire eroarea e deja goală.
+  useEffect(citeste, []);
 
   return (
     <section className="flex flex-col gap-2">

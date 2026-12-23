@@ -152,6 +152,59 @@ def runtime(s: dict) -> dict:
     return rt
 
 
+# ── un singur înregistrator pe ședință ───────────────────────────────────────
+# Fila care înregistrează își ține locul: îl ia la cheia Soniox, la continuare sau la preluare și îl
+# reînnoiește la fiecare sincronizare (o dată la 10 s). O filă dispărută fără ciornă (închisă brusc,
+# laptop oprit) îl pierde după MOTOR_S, iar ciorna și încheierea îl eliberează. Cât altă filă ține
+# locul, o filă nu primește cheie Soniox, nu începe rulări de înregistrare și nu adaugă fraze: doar
+# citește. O pagină fără id de filă (deschisă înainte de publicare) nu blochează și nu e blocată.
+MOTOR_S = 25.0
+
+
+def motor_altul(s: dict, fila: str) -> bool:
+    """Altă filă (sau alt dispozitiv) înregistrează acum ședința."""
+    m = runtime(s).get("motor")
+    return bool(fila and m and m["fila"] != fila and m["pana"] > time.monotonic())
+
+
+def ia_locul(s: dict, fila: str) -> None:
+    if fila:
+        runtime(s)["motor"] = {"fila": fila, "pana": time.monotonic() + MOTOR_S}
+
+
+def elibereaza_locul(s: dict) -> None:
+    runtime(s).pop("motor", None)
+
+
+# „Preia înregistrarea aici”: fila care cere locul nu înregistrează peste cea care îl ține. Aceea află
+# la următoarea sincronizare, își oprește sunetul, își urcă înregistrarea și își trimite ultimele
+# fraze, apoi predă locul (preda_locul); ședința rămâne în curs, iar fila care a cerut o continuă.
+# Cererea se reînnoiește cât fila așteaptă și expiră după PRELUARE_S.
+PRELUARE_S = 20.0
+
+
+def cere_preluarea(s: dict, fila: str) -> None:
+    runtime(s)["preluare"] = {"fila": fila, "pana": time.monotonic() + PRELUARE_S}
+
+
+def predare_ceruta(s: dict, fila: str) -> bool:
+    """Altă filă a cerut locul pe care îl ține (sau îl poate lua) fila asta."""
+    p = runtime(s).get("preluare")
+    return bool(fila and p and p["fila"] != fila and p["pana"] > time.monotonic() and not motor_altul(s, fila))
+
+
+def renunta_la_preluare(s: dict) -> None:
+    runtime(s).pop("preluare", None)
+
+
+def preda_locul(s: dict) -> None:
+    """Fila care înregistra predă locul filei care l-a cerut; dacă cererea a expirat, îl lasă liber."""
+    p = runtime(s).pop("preluare", None)
+    elibereaza_locul(s)
+    if p and p["pana"] > time.monotonic():
+        ia_locul(s, p["fila"])
+
+
 class SesiuneNegasita(Exception):
     pass
 

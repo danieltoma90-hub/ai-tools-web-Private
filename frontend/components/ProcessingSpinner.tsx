@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { citatPentru } from "@/lib/citate";
 import { evenimenteleZilei, type EvenimentIstoric } from "@/lib/istorie";
 import { calculeazaProgres, type Etapa } from "@/lib/progres";
@@ -29,7 +29,8 @@ export default function ProcessingSpinner({
   const [secunde, setSecunde] = useState(0);
   const [secundeInEtapa, setSecundeInEtapa] = useState(0);
   const [istorie, setIstorie] = useState<EvenimentIstoric[]>([]);
-  const samanta = useRef(Math.floor(Math.random() * 1000));
+  // Aleasă o singură dată, la prima randare: citatul și „On this day” nu sar la fiecare secundă.
+  const [samanta] = useState(() => Math.floor(Math.random() * 1000));
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -40,9 +41,11 @@ export default function ProcessingSpinner({
   }, []);
 
   // Un pas nou de la server repornește mișcarea din interiorul etapei.
-  useEffect(() => {
+  const [pasAnterior, setPasAnterior] = useState(step);
+  if (step !== pasAnterior) {
+    setPasAnterior(step);
     setSecundeInEtapa(0);
-  }, [step]);
+  }
 
   useEffect(() => {
     evenimenteleZilei().then(setIstorie).catch(() => {});
@@ -61,12 +64,12 @@ export default function ProcessingSpinner({
 
   const citat = citatPentru(
     Math.floor(secunde / SCHIMBA_CITATUL_LA_S),
-    samanta.current
+    samanta
   );
   const eveniment =
     istorie.length > 0
       ? istorie[
-          (samanta.current + Math.floor(secunde / SCHIMBA_CITATUL_LA_S)) %
+          (samanta + Math.floor(secunde / SCHIMBA_CITATUL_LA_S)) %
             istorie.length
         ]
       : null;
@@ -106,7 +109,7 @@ export default function ProcessingSpinner({
       {/* Așteptarea trece mai ușor cu ceva de citit — și rămâi cu ceva după. */}
       <div className="w-full max-w-md bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 min-h-[92px] flex flex-col justify-center">
         <p className="text-[13px] text-slate-600 italic leading-relaxed">
-          „{citat.text}"
+          „{citat.text}”
         </p>
         <p className="text-[11px] text-slate-400 mt-1.5">
           — {citat.atribuit ? "attributed to " : ""}

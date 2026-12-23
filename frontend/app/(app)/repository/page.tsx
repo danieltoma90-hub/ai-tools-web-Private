@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { MODUL_TOOL, poateFolosi, useAcces } from "@/lib/acces";
 import { getDocuments, deleteDocument, getStorageUsage } from "@/lib/api";
 
@@ -33,6 +33,9 @@ const TOOL_LABELS: Record<string, string> = {
 };
 // Ordinea butoanelor de filtrare; „toate” se adauga la afisare.
 const FILTRE = ["minuta", "mockup", "scenarii", "training", "context", "scop-core"];
+
+// URL-ul nu anunta schimbari aici: valoarea se citeste la fiecare randare.
+const faraAbonare = () => () => {};
 
 const ALERT_THRESHOLD = 95; // % — alerta rosie + sugestii de curatenie
 const WARN_THRESHOLD = 80; // % — bara devine portocalie
@@ -109,7 +112,15 @@ export default function RepositoryPage() {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<string>("toate");
+  // filtru initial din URL (?tool=minuta) — folosit de butonul Istoric; un clic pe filtre il inlocuieste.
+  // Pe server nu exista URL-ul: randarea de acolo (si hidratarea) pleaca de la „toate”.
+  const toolDinUrl = useSyncExternalStore(
+    faraAbonare,
+    () => new URLSearchParams(window.location.search).get("tool"),
+    () => null
+  );
+  const [filterAles, setFilter] = useState<string | null>(null);
+  const filter = filterAles ?? (toolDinUrl && FILTRE.includes(toolDinUrl) ? toolDinUrl : "toate");
   const [ownerFilter, setOwnerFilter] = useState<string>("toti");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -120,11 +131,6 @@ export default function RepositoryPage() {
   }, []);
 
   useEffect(() => {
-    // filtru initial din URL (?tool=minuta) — folosit de butonul Istoric
-    const toolParam = new URLSearchParams(window.location.search).get("tool");
-    if (toolParam && FILTRE.includes(toolParam)) {
-      setFilter(toolParam);
-    }
     getDocuments()
       .then(setDocs)
       .finally(() => setLoading(false));

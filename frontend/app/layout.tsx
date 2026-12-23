@@ -42,7 +42,6 @@ export default function RootLayout({
   return (
     <html lang="ro">
       <head>
-        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script dangerouslySetInnerHTML={{ __html: fetchPatchScript }} />
       </head>
       <body className="min-h-screen bg-white text-slate-800 text-sm">

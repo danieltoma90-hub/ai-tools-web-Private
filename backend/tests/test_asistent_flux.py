@@ -362,6 +362,29 @@ async def test_ciorna_opreste_sedinta_si_o_continua(client, utilizator, depozit_
     assert r["ack"] == 3 and r["stare"] == "live"
 
 
+async def test_ciorna_cu_ultimul_lot_la_inchiderea_paginii(client, utilizator, depozit_memorie, claude_simulat):
+    """Pagina închisă în timpul ședinței (fila, reîncărcarea): o singură cerere, care pleacă și după
+    ce pagina s-a închis, duce ultimele fraze, schimbările și secundele Soniox și trece ședința în
+    ciornă. Frazele deja primite nu se dublează, iar marcajul opririi vine după ultima frază."""
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/live", json={"segmente": [_seg(1, "V1", 1000, "Merhaba.")], "timp_ms": 5000})
+    r = await client.post(f"{P}/sesiuni/{sid}/ciorna", json={
+        "timp_ms": 11000,
+        "segmente": [_seg(1, "V1", 1000, "Merhaba."), _seg(2, "V2", 6000, "Bütçe onaylandı.")],
+        "evenimente": [{"id": "p1", "tip": "nume", "cod": "V2", "nume": "Ahmet Yılmaz", "cum": "s-a prezentat"}],
+        "soniox_s": {"live": 9.5, "traducere": 9.5, "invitati": 0}})
+    assert r.status_code == 200, r.text
+    assert r.json()["stare"] == "ciorna" and r.json()["durata_ms"] == 11000
+    s = ses._sesiuni[sid]
+    assert [x["n"] for x in ses.segmente(s)] == [1, 2]
+    assert ses.nume_coduri(s) == {"V2": "Ahmet Yılmaz"}
+    assert s["cost"]["soniox_live_s"] == 9.5
+    oprire = next(e for e in s["evenimente"] if "Oprire" in e["text"])
+    assert oprire["dupa_n"] == 2  # după ultima frază, nu înaintea ei
+    salvata = json.loads(depozit_memorie[f"{depozit.cale_sesiune(EMAIL, sid)}/sesiune.json"])
+    assert salvata["stare"] == "ciorna"
+
+
 async def test_ciorna_doar_dintr_o_sedinta_live(client, utilizator, depozit_memorie):
     p = (await client.post(f"{P}/parteneri", json={"nume": "Z"})).json()
     sid = (await client.post(f"{P}/sesiuni", json={"partener_id": p["id"]})).json()["id"]
@@ -402,3 +425,204 @@ async def test_ciorna_se_finalizeaza(client, utilizator, depozit_memorie, claude
     assert ses._sesiuni[sid]["stare"] == "finala"
     # consumul Claude din ședință se notează o dată (al jobului de încheiere se notează separat)
     assert len([c for c in notate if c[2].eforturi == {"low", "medium"}]) == 1
+
+
+# ── un singur înregistrator: o a doua filă (sau alt laptop) pe aceeași ședință doar citește ──
+
+@pytest.fixture
+def cheie_soniox(monkeypatch):
+    async def cheie():
+        return {"api_key": "temp", "expira": "", "ws_url": "wss://x", "model": "stt-rt-v6"}
+
+    monkeypatch.setattr(soniox, "cheie_temporara", cheie)
+
+
+async def test_a_doua_fila_nu_inregistreaza(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """Fila A înregistrează. Fila B, deschisă pe aceeași ședință, nu primește cheie Soniox și nu urcă
+    înregistrare; frazele ei nu intră (le are A), dar ce schimbă gazda din ea (numele) intră."""
+    sid = await _sesiune_live(client)
+    A, B = {"motor": "A"}, {"motor": "B"}
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params={**A, "traducere": "en"})).status_code == 200
+    r = await client.post(f"{P}/sesiuni/{sid}/soniox", params=B)
+    assert r.status_code == 409 and "altă filă" in r.json()["detail"]
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=B, json={"r": 1, "parte": 0, "bytes": 3})).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=A, json={"r": 1, "parte": 0, "bytes": 3})).status_code == 200
+
+    rb = (await client.post(f"{P}/sesiuni/{sid}/live", params=B, json={
+        "inregistrez": True, "segmente": [_seg(1, "V1", 1000, "Kopya.")], "timp_ms": 90000,
+        "soniox_s": {"live": 500, "traducere": 500}})).json()
+    assert rb["motor_altul"] is True and rb["ack"] == 0
+    s = ses._sesiuni[sid]
+    assert ses.segmente(s) == [] and s["cost"]["soniox_live_s"] == 0 and s.get("durata_ms", 0) == 0
+    ra = (await client.post(f"{P}/sesiuni/{sid}/live", params=A, json={
+        "inregistrez": True, "segmente": [_seg(1, "V1", 1000, "Merhaba.")], "timp_ms": 5000})).json()
+    assert ra["motor_altul"] is False and ra["ack"] == 1
+    rb = (await client.post(f"{P}/sesiuni/{sid}/live", params=B, json={"evenimente": [
+        {"id": "b1", "tip": "nume", "cod": "V1", "nume": "Ahmet Yılmaz", "cum": "s-a prezentat"}]})).json()
+    assert rb["motor_altul"] is True and ses.nume_coduri(s) == {"V1": "Ahmet Yılmaz"}
+
+    assert (await client.get(f"{P}/sesiuni/{sid}", params=B)).json()["motor_altul"] is True
+    assert (await client.get(f"{P}/sesiuni/{sid}", params=A)).json()["motor_altul"] is False
+    # B nu poate opri și nici finaliza ședința pe care o înregistrează A
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params=B, json={"timp_ms": 6000})).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/incheie", params=B)).status_code == 409
+    assert s["stare"] == "live"
+
+
+async def test_preluarea_inregistrarii(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """„Preia înregistrarea aici”: B cere locul, dar nu înregistrează peste A. A află la următoarea
+    sincronizare, își oprește sunetul, își urcă înregistrarea și își trimite ultimele fraze (care intră),
+    apoi predă locul; ședința rămâne în curs, iar B o continuă."""
+    sid = await _sesiune_live(client)
+    A, B = {"motor": "A"}, {"motor": "B"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    rb = (await client.post(f"{P}/sesiuni/{sid}/motor", params=B)).json()
+    assert rb["predat"] is False and rb["stare"] == "live"
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=B)).status_code == 409
+    ra = (await client.post(f"{P}/sesiuni/{sid}/live", params=A, json={
+        "inregistrez": True, "segmente": [_seg(1, "V1", 1000, "Eski.")], "timp_ms": 5000})).json()
+    assert ra["predare"] is True and ra["motor_altul"] is False and ra["ack"] == 1
+    # cererea lui B o vede doar fila care înregistrează
+    rb = (await client.post(f"{P}/sesiuni/{sid}/live", params=B, json={})).json()
+    assert rb["predare"] is False
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=A, json={"r": 1, "parte": 0, "bytes": 3})).status_code == 200
+    # o filă care nu ține locul nu îl poate preda
+    assert (await client.post(f"{P}/sesiuni/{sid}/predare", params=B, json={"timp_ms": 7000})).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/predare", params=A, json={"timp_ms": 7000})).json()["stare"] == "live"
+    rb = (await client.post(f"{P}/sesiuni/{sid}/motor", params=B)).json()
+    assert rb["predat"] is True and rb["stare"] == "live"
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=B)).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)).status_code == 409
+    ra = (await client.post(f"{P}/sesiuni/{sid}/live", params=A, json={"inregistrez": True, "timp_ms": 9000})).json()
+    assert ra["motor_altul"] is True and ra["predare"] is False
+    s = ses._sesiuni[sid]
+    assert [x["text"] for x in ses.segmente(s)] == ["Eski."] and s["durata_ms"] == 7000
+    assert [x["r"] for x in s["audio"]["rulari"]] == [1]
+
+
+async def test_predarea_fara_cerere_lasa_locul_liber(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """Cererea a expirat cât A preda (fila care a cerut s-a închis): locul rămâne liber, iar ședința în
+    curs; o filă îl ia la pornire. Din fila care a cerut, oprirea pentru moment a lui A o continuă."""
+    sid = await _sesiune_live(client)
+    A, B, C = {"motor": "A"}, {"motor": "B"}, {"motor": "C"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    await client.post(f"{P}/sesiuni/{sid}/motor", params=B)
+    ses.runtime(ses._sesiuni[sid])["preluare"]["pana"] = 0
+    assert (await client.post(f"{P}/sesiuni/{sid}/live", params=A, json={"inregistrez": True})).json()["predare"] is False
+    assert (await client.post(f"{P}/sesiuni/{sid}/predare", params=A, json={"timp_ms": 7000})).json()["stare"] == "live"
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=C)).status_code == 200
+    # A s-a oprit singur pentru moment, iar B o continuă de unde a rămas
+    await client.post(f"{P}/sesiuni/{sid}/ciorna", params=C, json={"timp_ms": 8000})
+    assert (await client.post(f"{P}/sesiuni/{sid}/motor", params=B)).json()["stare"] == "ciorna"
+
+
+async def test_preluarea_fara_inregistrator_e_pe_loc(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """Dacă nicio filă nu mai ține locul (cea care înregistra a dispărut fără ciornă), B îl primește pe
+    loc; fila veche, dacă revine, nu mai poate înregistra."""
+    sid = await _sesiune_live(client)
+    A, B = {"motor": "A"}, {"motor": "B"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    ses.runtime(ses._sesiuni[sid])["motor"]["pana"] = 0  # locul lui A a expirat
+    rb = (await client.post(f"{P}/sesiuni/{sid}/motor", params=B)).json()
+    assert rb["predat"] is True and rb["stare"] == "live"
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=B)).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/motor")).status_code == 422
+
+
+async def test_bucatile_unei_rulari_raman_ale_filei_ei(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """Două file care aleg același număr de rulare (fila veche își urcă ultima bucată după ce noua a
+    început) nu își acoperă una alteia bucățile: rularea rămâne a filei care a început-o."""
+    sid = await _sesiune_live(client)
+    A, B = {"motor": "A"}, {"motor": "B"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=A, json={"r": 1, "parte": 0, "bytes": 3})).status_code == 200
+    ses.runtime(ses._sesiuni[sid])["motor"]["pana"] = 0
+    assert (await client.post(f"{P}/sesiuni/{sid}/motor", params=B)).json()["predat"] is True
+    r = await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=B, json={"r": 1, "parte": 0, "bytes": 5})
+    assert r.status_code == 409 and "altă filă" in r.json()["detail"]
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=B, json={"r": 2, "parte": 0, "bytes": 5})).status_code == 200
+    # ultima bucată a lui A, venită după preluare, intră în rularea lui
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=A, json={"r": 1, "parte": 1, "bytes": 4})).status_code == 200
+    rulari = {x["r"]: x for x in ses._sesiuni[sid]["audio"]["rulari"]}
+    assert (rulari[1]["parti"], rulari[1]["bytes"], rulari[2]["bytes"]) == (2, 7, 5)
+    # o pagină veche, fără id de filă, urcă mai departe ca înainte
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", json={"r": 2, "parte": 1, "bytes": 1})).status_code == 200
+
+
+async def test_fila_disparuta_isi_pierde_locul(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox, monkeypatch):
+    """O filă care a înregistrat și a dispărut fără ciornă (închisă brusc, laptop oprit) nu mai ține
+    locul după MOTOR_S: altă filă poate înregistra fără să preia."""
+    sid = await _sesiune_live(client)
+    monkeypatch.setattr(ses, "MOTOR_S", -1.0)  # locul expiră pe loc
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params={"motor": "A"})).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params={"motor": "B"})).status_code == 200
+    assert (await client.get(f"{P}/sesiuni/{sid}", params={"motor": "C"})).json()["motor_altul"] is False
+
+
+async def test_ciorna_elibereaza_locul_iar_continuarea_il_ia(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """După „Oprește pentru moment” din A, oricare filă poate continua; cea care continuă înregistrează,
+    iar celelalte nu mai pot continua peste ea."""
+    sid = await _sesiune_live(client)
+    A, B = {"motor": "A"}, {"motor": "B"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params=A, json={"timp_ms": 6000})).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua", params=B)).json()["stare"] == "live"
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua", params=A)).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=B)).status_code == 200
+
+
+async def test_o_fila_reincarcata_isi_pastreaza_locul(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """Reîncărcarea păstrează id-ul filei: ciorna întârziată a paginii vechi și continuarea paginii noi
+    vin de la aceeași filă, deci nimic nu e refuzat."""
+    sid = await _sesiune_live(client)
+    A = {"motor": "A"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)).status_code == 200  # pagina nouă, aceeași filă
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params=A, json={"timp_ms": 6000})).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/continua", params=A)).json()["stare"] == "live"
+
+
+async def test_fara_id_de_fila_nu_se_blocheaza_nimic(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """O pagină veche, încă deschisă la publicare, nu trimite id: merge ca înainte, iar locul altei
+    file rămâne neatins (nu i se pot fura frazele)."""
+    sid = await _sesiune_live(client)
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox")).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params={"motor": "A"})).status_code == 200
+    r = (await client.post(f"{P}/sesiuni/{sid}/live", json={
+        "segmente": [_seg(1, "V1", 1000, "Merhaba.")], "timp_ms": 5000})).json()
+    assert r["ack"] == 1
+    assert (await client.post(f"{P}/sesiuni/{sid}/soniox", params={"motor": "B"})).status_code == 409
+
+
+async def test_oprirea_din_fila_noua_opreste_si_fila_veche(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """Locul lui A a expirat (fila a înghețat), B l-a luat și a oprit ședința pentru moment înainte ca A
+    să revină. La următoarea sincronizare, A (care încă trimite sunet) află că altă filă ține locul și
+    se oprește, în loc să readucă ședința în curs, cum face o filă reîncărcată după ciorna paginii ei
+    vechi."""
+    sid = await _sesiune_live(client)
+    A, B = {"motor": "A"}, {"motor": "B"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    ses.runtime(ses._sesiuni[sid])["motor"]["pana"] = 0
+    assert (await client.post(f"{P}/sesiuni/{sid}/motor", params=B)).json()["predat"] is True
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params=B, json={"timp_ms": 6000})).status_code == 200
+    ra = (await client.post(f"{P}/sesiuni/{sid}/live", params=A, json={"inregistrez": True, "timp_ms": 9000})).json()
+    assert ra["stare"] == "ciorna" and ra["motor_altul"] is True
+    assert ses._sesiuni[sid]["durata_ms"] == 6000  # ceasul lui A nu mai intră
+
+
+async def test_din_ciorna_oricare_fila_continua_sau_finalizeaza(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox, monkeypatch):
+    """Ședința oprită pentru moment nu mai are înregistrator: o continuă sau o finalizează oricare filă,
+    chiar imediat după oprire."""
+    async def finalizeaza(s, la_pas):
+        s["stare"] = "finala"
+        return {"segmente": []}
+
+    monkeypatch.setattr(fin, "finalizeaza", finalizeaza)
+    sid = await _sesiune_live(client)
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params={"motor": "A"})
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params={"motor": "A"}, json={"timp_ms": 6000})).status_code == 200
+    r = await client.post(f"{P}/sesiuni/{sid}/incheie", params={"motor": "B"})
+    assert r.status_code == 200, r.text
