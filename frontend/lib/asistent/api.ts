@@ -136,6 +136,8 @@ export const api = {
 
   cautaContext: (sid: string, q = "") =>
     cere<{ rezultate: (DocContext & { scor: number })[] }>(`/sesiuni/${sid}/context/cauta?q=${encodeURIComponent(q)}`),
+  /** Minutele făcute cu asistentul, de bifat: întâi cele cu partenerul ședinței, de la cea mai nouă. */
+  minuteContext: (sid: string) => cere<{ minute: DocContext[] }>(`/sesiuni/${sid}/context/minute`),
   semneazaContext: (sid: string, filename: string, bytes: number) =>
     cere<Semnat>(`/sesiuni/${sid}/context/semnat`, json("POST", { filename, bytes })),
 

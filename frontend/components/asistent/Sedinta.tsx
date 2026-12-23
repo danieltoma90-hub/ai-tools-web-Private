@@ -1398,6 +1398,7 @@ export default function Sedinta(p: Props) {
           intrebariRapide={p.intrebariRapide}
           manualeActive={s0.setari.manuale}
           asistentActiv={asistentActiv}
+          documenteContext={s0.context.documente}
           scanare={scanare}
           evidentiat={evidentiat}
           onDuMa={duMa}

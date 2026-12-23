@@ -4,6 +4,10 @@
 Prima variantă (spec §7): Repository-ul se caută după numele partenerului și cuvintele din subiect,
 în numele fișierelor. Ședințele acestui modul cu același partener se caută și în conținut (1.2):
 transcrierea și lista „Pentru minută”. Contextul nu intră automat: utilizatorul bifează.
+
+Minutele făcute cu asistentul se pot bifa și direct, din lista tuturor ședințelor contului
+(`minute`). O ședință intră prin minuta ei generată, iar fără minută prin notițe și transcriere.
+Locul din context se împarte drept între documente, ca niciunul bifat să nu rămână pe dinafară.
 """
 from __future__ import annotations
 
@@ -30,6 +34,7 @@ _STOP = {"pentru", "despre", "sedinta", "sedintei", "analiza", "discutie", "flux
          "charisma", "cu", "si", "de", "la", "in", "the", "and", "with", "meeting"}
 TIP_TOOL = {"minuta": "minută", "context": "context de proiect", "scop-core": "document de scop",
             "asistent-minuta": "minută (asistent)", "training": "training", "scenarii": "scenarii", "mockup": "mockup"}
+_ID_SESIUNE = re.compile(r"[0-9A-Za-z_-]+")
 
 
 def _norm(text: str) -> str:
@@ -38,6 +43,27 @@ def _norm(text: str) -> str:
 
 def _termeni(text: str, min_len: int, excluse: set[str]) -> list[str]:
     return list(dict.fromkeys(w for w in re.findall(r"[a-z0-9]+", _norm(text)) if len(w) >= min_len and w not in excluse))
+
+
+def doc_sesiune(x: dict, partener_id: str) -> dict:
+    """O ședință din index (rezumatul ei) ca document de context. Numele poartă partenerul doar
+    când e altul decât al ședinței pentru care se pregătește contextul."""
+    p = x.get("partener") or {}
+    acelasi = p.get("id") == partener_id
+    nume = [x.get("creat", "")[:10], "" if acelasi else p.get("nume", ""), x.get("subiect") or "fără subiect"]
+    return {"id": f"ses:{x['id']}", "tip": TIP_TOOL["asistent-minuta"] if x.get("minute") else "ședință",
+            "sursa": "sesiune", "cale": x["id"], "nume": " · ".join(b for b in nume if b),
+            "data": x.get("creat", ""), "partener": p.get("nume", ""), "acelasi_partener": acelasi,
+            "stare": x.get("stare", ""), "minute": int(x.get("minute") or 0)}
+
+
+def minute(email: str, partener: dict, sid_curent: str = "") -> list[dict]:
+    """Ședințele anterioare ale contului, de bifat pentru context: întâi cele cu partenerul ședinței,
+    apoi celelalte, fiecare grup de la cea mai nouă. Cele încă în pregătire n-au ce aduce."""
+    lista = sorted((doc_sesiune(x, partener.get("id", "")) for x in ses.index(email)
+                    if x.get("id") != sid_curent and x.get("stare") != "pregatire"),
+                   key=lambda d: d["data"], reverse=True)
+    return [d for d in lista if d["acelasi_partener"]] + [d for d in lista if not d["acelasi_partener"]]
 
 
 def cauta(email: str, partener: dict, subiect: str, sid_curent: str = "") -> list[dict]:
@@ -57,9 +83,7 @@ def cauta(email: str, partener: dict, subiect: str, sid_curent: str = "") -> lis
         loviri = _loviri_in_continut(email, x["id"], t_subiect)
         if loviri:
             motiv += " · vorbește despre: " + ", ".join(loviri[:5])
-        rezultate.append({"id": f"ses:{x['id']}", "tip": "ședință", "sursa": "sesiune", "cale": x["id"],
-                          "nume": f"{x.get('creat', '')[:10]} · {x.get('subiect') or 'fără subiect'}",
-                          "data": x.get("creat", ""), "motiv": motiv, "scor": 100 + len(loviri)})
+        rezultate.append({**doc_sesiune(x, partener.get("id", "")), "motiv": motiv, "scor": 100 + len(loviri)})
 
     # Repository: documentele la care utilizatorul are deja acces
     try:
@@ -140,56 +164,119 @@ def extrage(cale: Path) -> str:
     return cale.read_bytes().decode("utf-8", errors="ignore")
 
 
+def _text_minuta(minute: list[dict]) -> str:
+    """Textul ultimei minute generate care mai e în Repository ("" dacă nu mai e niciuna)."""
+    for m in reversed(minute):
+        try:
+            cale = storage.download_document(m["storage_path"])
+        except Exception as e:
+            logger.info("asistent: minuta %s nu se poate citi din Repository: %s", m.get("filename"), e)
+            continue
+        try:
+            text = extrage(cale)
+        except Exception as e:
+            logger.warning("asistent: minuta %s nu s-a putut citi: %s", m.get("filename"), e)
+            text = ""
+        finally:
+            cale.unlink(missing_ok=True)
+        if text.strip():
+            return text
+    return ""
+
+
 def _text_sesiune(email: str, sid: str) -> str:
-    """O ședință anterioară ca context: lista „Pentru minută” și transcrierea (finală, dacă există)."""
+    """O ședință anterioară ca context: minuta ei generată (ultima), iar fără minută lista
+    „Pentru minută” și transcrierea (finală, dacă există)."""
     baza = depozit.cale_sesiune(email, sid)
     s = depozit.citeste_json(f"{baza}/sesiune.json") or {}
+    if not s:
+        return ""
+    p = (s.get("partener") or {}).get("nume", "")
+    antet = f"Ședința din {s.get('creat', '')[:10]}{' cu ' + p if p else ''} · subiectul: {s.get('subiect') or '—'}"
+    minuta = _text_minuta(s.get("minute") or [])
+    if minuta:
+        return f"{antet}\nMinuta ședinței:\n{minuta}"
     final = depozit.citeste_json(f"{baza}/final.json") or {}
     seg = final.get("segmente") or depozit.citeste_json(f"{baza}/segmente.json") or []
     nume = {c: v.get("nume", "") for c, v in (s.get("vorbitori") or {}).items() if v.get("nume")}
-    parti = []
+    parti = [antet]
     if s.get("pentru_minuta"):
         parti.append("Notat pentru minută: " + "; ".join(f"[{i['tip']}] {i['text']}" for i in s["pentru_minuta"]))
     parti.append(tr.text_transcriere(seg, nume))
     return "\n".join(parti)
 
 
-def text_documente(email: str, documente: list[dict]) -> str:
-    """Textul documentelor bifate, fiecare sub numele lui, cu limitele de mărime."""
-    parti, total = [], 0
-    for d in documente:
+def _al_contului(email: str, d: dict) -> bool:
+    """Intră doar ce ține de cont: ședințele lui, fișierele încărcate în dosarul lui de ședințe și
+    documentele din Repository la care are acces. Lista vine din browser, deci se verifică aici."""
+    cale = str(d.get("cale") or "")
+    bucati = cale.split("/")
+    if not cale or "\\" in cale or any(b in ("", ".", "..") for b in bucati):
+        return False
+    if d.get("sursa") == "sesiune":
+        return bool(_ID_SESIUNE.fullmatch(cale))
+    if d.get("sursa") == "incarcat":
+        return bucati[:2] == [depozit.proprietar(email), "s"] and "context" in bucati[3:-1]
+    if d.get("sursa") == "repository":
+        return acces.acces_la_tool(email, bucati[0])
+    return False
+
+
+def _text_document(email: str, d: dict) -> str:
+    """Textul unui document bifat ("" dacă nu ține de cont sau nu se poate citi)."""
+    if not _al_contului(email, d):
+        logger.warning("asistent: documentul de context %r nu ține de cont; nu intră", d.get("nume"))
+        return ""
+    try:
+        if d["sursa"] == "sesiune":
+            return _text_sesiune(email, d["cale"])
+        if d["sursa"] == "repository":
+            cale = storage.download_document(d["cale"])
+        else:
+            date = depozit.citeste_bytes(d["cale"])
+            if not date:
+                return ""
+            with tempfile.NamedTemporaryFile(suffix=Path(d["cale"]).suffix, delete=False) as f:
+                f.write(date)
+                cale = Path(f.name)
         try:
-            if d.get("sursa") == "sesiune":
-                text = _text_sesiune(email, d["cale"])
-            elif d.get("sursa") == "repository":
-                cale = storage.download_document(d["cale"])
-                try:
-                    text = extrage(cale)
-                finally:
-                    cale.unlink(missing_ok=True)
-            elif d.get("sursa") == "incarcat":
-                date = depozit.citeste_bytes(d["cale"])
-                if not date:
-                    continue
-                with tempfile.NamedTemporaryFile(suffix=Path(d["cale"]).suffix, delete=False) as f:
-                    f.write(date)
-                    cale = Path(f.name)
-                try:
-                    text = extrage(cale)
-                finally:
-                    cale.unlink(missing_ok=True)
-            else:
-                continue
-        except Exception as e:
-            logger.warning("asistent: documentul %s nu s-a putut citi: %s", d.get("nume"), e)
-            continue
-        text = " ".join(text.split(" "))[:MAX_PE_DOCUMENT].strip()
-        if not text:
-            continue
-        if total + len(text) > MAX_TOTAL:
-            text = text[: max(0, MAX_TOTAL - total)]
-        parti.append(f"--- {d.get('tip', 'document')}: {d.get('nume', '')} ---\n{text}")
-        total += len(text)
-        if total >= MAX_TOTAL:
-            break
+            return extrage(cale)
+        finally:
+            cale.unlink(missing_ok=True)
+    except Exception as e:
+        logger.warning("asistent: documentul %s nu s-a putut citi: %s", d.get("nume"), e)
+        return ""
+
+
+def cote(lungimi: list[int], total: int) -> list[int]:
+    """Locul din context împărțit drept: documentele scurte intră întregi, iar ce rămâne se
+    împarte în părți egale între cele lungi."""
+    rez = [0] * len(lungimi)
+    ramas = total
+    ordine = sorted(range(len(lungimi)), key=lambda i: lungimi[i])
+    for k, i in enumerate(ordine):
+        rez[i] = min(lungimi[i], ramas // (len(ordine) - k))
+        ramas -= rez[i]
+    return rez
+
+
+def scurteaza(text: str, n: int) -> str:
+    """Cel mult `n` caractere din text: începutul (două treimi) și sfârșitul (o treime), unde stau
+    de obicei deciziile, acțiunile și punctele deschise, cu semnul tăieturii între ele."""
+    if len(text) <= n:
+        return text
+    inceput = n * 2 // 3
+    return (text[:inceput].rstrip() + f"\n[… {len(text) - n} caractere scoase …]\n"
+            + text[len(text) - (n - inceput):].lstrip())
+
+
+def text_documente(email: str, documente: list[dict]) -> str:
+    """Textul documentelor bifate, fiecare sub numele lui. Locul (MAX_TOTAL) se împarte drept, ca
+    fiecare document bifat să intre; cele lungi se scurtează, cu începutul și sfârșitul păstrate."""
+    citite = [(d, t) for d in documente if (t := _text_document(email, d).strip())]
+    parti = []
+    for (d, text), cota in zip(citite, cote([min(len(t), MAX_PE_DOCUMENT) for _, t in citite], MAX_TOTAL)):
+        scurt = scurteaza(text, cota)
+        semn = " (scurtat)" if scurt != text else ""
+        parti.append(f"--- {d.get('tip', 'document')}: {d.get('nume', '')}{semn} ---\n{scurt}")
     return "\n\n".join(parti)

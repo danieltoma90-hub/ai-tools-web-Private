@@ -116,6 +116,12 @@ export type DocContext = {
   nume: string;
   data?: string;
   motiv?: string;
+  // doar la ședințele din lista de minute (GET /sesiuni/{sid}/context/minute)
+  partener?: string;
+  acelasi_partener?: boolean;
+  stare?: string;
+  /** Câte minute s-au generat din ședința aceea; cu cel puțin una, în context intră ultima. */
+  minute?: number;
 };
 
 export type LocVerificat = {

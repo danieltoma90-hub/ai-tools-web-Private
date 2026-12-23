@@ -2,12 +2,14 @@
 // Asistentul, în ședință: corelările (cardurile), discuția scrisă, lista de vorbitori
 // (cod → nume) și lista „Pentru minută”, cu momentele marcate.
 import { useState } from "react";
+import { descriereContext } from "@/lib/asistent/contextMinute";
 import {
   culoareVorbitor,
   etichetaVorbitor,
   hms,
   type Card,
   type Discutie,
+  type DocContext,
   type ItemMinuta,
   type Participant,
   type TipMinuta,
@@ -43,6 +45,8 @@ type Props = {
   manualeActive: boolean;
   /** Oprit = doar transcriere și traducere: asistentul nu analizează ședința. */
   asistentActiv: boolean;
+  /** Minutele anterioare și documentele bifate la pregătire: asistentul le are în context. */
+  documenteContext: DocContext[];
   scanare: { in_curs: boolean; eroare: string; n: number };
   evidentiat: string | null;
   onDuMa: (ms: number) => void;
@@ -102,8 +106,9 @@ export default function PanouAsistent(p: Props) {
   );
 }
 
-function Corelari({ carduri, scanare, asistentActiv, onDuMa, onCard, onNume }: Props) {
+function Corelari({ carduri, scanare, asistentActiv, documenteContext, onDuMa, onCard, onNume }: Props) {
   const [copiat, setCopiat] = useState("");
+  const inContext = descriereContext(documenteContext);
   return (
     <>
       {!asistentActiv && (
@@ -112,8 +117,9 @@ function Corelari({ carduri, scanare, asistentActiv, onDuMa, onCard, onNume }: P
           („🤖 Asistent oprit”).
         </Mesaj>
       )}
-      <div className="text-[10.5px] text-slate-400 flex items-center gap-2">
+      <div className="text-[10.5px] text-slate-400 flex flex-col gap-0.5">
         {scanare.in_curs ? <span>⏳ asistentul analizează ultimele minute…</span> : <span>Analizează la ~90 s, când se vorbește. {scanare.n} analize.</span>}
+        {inContext && <span>Leagă ce se spune și de contextul de la pregătire: {inContext}.</span>}
       </div>
       {scanare.eroare && <Mesaj ton="eroare">Corelările s-au oprit: {scanare.eroare}. Transcrierea continuă.</Mesaj>}
       {carduri.length === 0 && <p className="text-xs text-slate-400 py-4 text-center">Încă nimic. Puține și bune: cardurile apar doar când ajută.</p>}
@@ -193,9 +199,10 @@ function Corelari({ carduri, scanare, asistentActiv, onDuMa, onCard, onNume }: P
   );
 }
 
-function DiscutieFila({ discutie, intrebariRapide, manualeActive, onIntreaba }: Props) {
+function DiscutieFila({ discutie, intrebariRapide, manualeActive, documenteContext, onIntreaba }: Props) {
   const [text, setText] = useState("");
   const [cuManual, setCuManual] = useState(false);
+  const inContext = descriereContext(documenteContext);
   function trimite(t: string) {
     if (!t.trim()) return;
     onIntreaba(t.trim(), cuManual);
@@ -203,6 +210,9 @@ function DiscutieFila({ discutie, intrebariRapide, manualeActive, onIntreaba }: 
   }
   return (
     <>
+      <p className="text-[10.5px] text-slate-400">
+        {inContext ? `Caută în transcriere și în contextul de la pregătire: ${inContext}.` : "Caută în transcriere; la pregătire nu s-a bifat niciun document de context."}
+      </p>
       <div className="flex flex-wrap gap-1">
         {intrebariRapide.map((q) => (
           <Buton key={q} mic tip="tertiar" onClick={() => trimite(q)}>
@@ -218,7 +228,7 @@ function DiscutieFila({ discutie, intrebariRapide, manualeActive, onIntreaba }: 
               {d.intrebare}
             </p>
             <div className={`rounded-lg px-2.5 py-1.5 max-w-[95%] whitespace-pre-wrap leading-relaxed ${d.stare === "eroare" ? "bg-red-50 text-red-700" : "bg-[#f7f8fc] text-slate-700"}`}>
-              {d.stare === "in_curs" ? "⏳ mă uit în transcriere…" : d.raspuns}
+              {d.stare === "in_curs" ? (inContext ? "⏳ caut în transcriere și în context…" : "⏳ mă uit în transcriere…") : d.raspuns}
             </div>
           </div>
         ))}

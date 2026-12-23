@@ -37,7 +37,7 @@ TIPURI_CARD = {
     "cine_vorbeste": "Cine vorbește",
     "legatura_azi": "Se leagă de ce s-a spus azi",
     "contradictie_minuta": "Nu se potrivește cu minuta anterioară",
-    "discutie_anterioara": "A mai apărut într-o discuție anterioară",
+    "discutie_anterioara": "Apare în minutele sau documentele anterioare",
     "manual": "Manual Charisma",
     "clarificare": "De clarificat",
     "minuta": "Pentru minută",
@@ -223,6 +223,8 @@ def text_bloc_context(s: dict, context_documente: str, fisa: dict | None) -> str
         linii += [f"- {x}" for x in fisa.get("pe_scurt", [])[:8]]
     if context_documente:
         linii.append("\n=== CONTEXT DIN DISCUȚIILE ȘI DOCUMENTELE ANTERIOARE ===")
+        linii.append("Minutele ședințelor anterioare și documentele încărcate de consultant; fiecare începe cu "
+                     "„--- tip: nume ---”, iar numele e cel după care îl citezi.")
         linii.append(context_documente)
     return "\n".join(linii)
 
@@ -311,15 +313,17 @@ Cardurile deja date (nu le repeta, nici reformulate):
 1. „carduri” (cel mult {MAX_CARDURI_SCANARE}, de preferat 0–2; doar ce ajută consultantul acum):
    - legatura_azi: ce se spune acum se leagă de ceva spus mai devreme azi (confirmă, completează, \
 contrazice). Trimiteri la ambele ore.
-   - contradictie_minuta: contrazice o decizie sau o informație din minutele/documentele anterioare \
-din context. Trimitere la document și capitol.
-   - discutie_anterioara: subiectul a mai apărut într-o ședință sau minută anterioară din context.
+   - contradictie_minuta: contrazice o decizie sau o informație din minutele anterioare sau din \
+documentele încărcate, aflate în context. Trimitere la document și capitol.
+   - discutie_anterioara: subiectul apare și în minutele anterioare sau în documentele încărcate din \
+context; spune ce s-a spus sau s-a decis acolo. Trimitere la document și capitol.
    - clarificare: o cifră, un termen, un responsabil sau o cerință neclară, de lămurit acum.
    - minuta: o decizie, o acțiune (cu responsabil și termen, dacă s-au spus) sau un punct rămas \
 deschis, spus explicit. Pune minuta_tip.
    Fiecare card: titlu scurt (până la 8 cuvinte), text de 1–3 propoziții în română, trimiteri \
-(„ora” în format hh:mm:ss pentru tipul „ora”, altfel ""), întrebarea propusă în {limba_q} (sau "" \
-dacă nu e cazul) și încrederea între 0 și 1. Sub {PRAG_INCREDERE} nu se afișează.
+(„ora” în format hh:mm:ss pentru tipul „ora”, altfel ""; la tipul „document”, eticheta e numele \
+documentului din context și capitolul), întrebarea propusă în {limba_q} (sau "" dacă nu e cazul) și \
+încrederea între 0 și 1. Sub {PRAG_INCREDERE} nu se afișează.
 2. „prezentari”: doar prezentările explicite din fragmentul nou („mă numesc…”, „ben … / adım …”, \
 „I'm … / my name is …”), cu codul vorbitorului care se prezintă, numele exact cum l-a spus, ora și \
 citatul. NU când cineva e strigat sau pomenit pe nume.
@@ -492,23 +496,31 @@ INTREBARI_RAPIDE = [
 ]
 
 
+CITARE_SURSE = ("Ce vine din transcriere poartă ora între paranteze drepte, de forma [00:12:30]; ce vine "
+                 "dintr-o minută anterioară sau dintr-un document poartă numele lui din context, tot între "
+                 "paranteze drepte.")
+
+
 async def raspunde_intrebarii(s: dict, item: dict, bloc_context: str) -> None:
     intrebare = item["intrebare"]
     try:
         if item.get("cu_manual") and s["setari"].get("manuale") and manuale.bloc(module_pentru(s)):
-            blocuri = [{"type": "text", "text": manuale.bloc(module_pentru(s)), "cache_control": {"type": "ephemeral"}}]
+            # manualul rămâne primul bloc: cache-ul lui e comun cu răspunsurile din manual de la corelări
+            blocuri = [{"type": "text", "text": manuale.bloc(module_pentru(s)), "cache_control": {"type": "ephemeral"}},
+                       {"type": "text", "text": "=== CONTEXT ===\n" + bloc_context, "cache_control": {"type": "ephemeral"}}]
             instr = ("=== TRANSCRIEREA RECENTĂ ===\n" + _coada_text(s, 15)
                      + f"\n\n=== ÎNTREBAREA CONSULTANTULUI ===\n{intrebare}\n\nRăspunde în română, scurt, "
-                       "din manual și din transcriere; ce manualul nu confirmă marchezi [DE CONFIRMAT INTERN].")
+                       "din manual, din transcriere și din context: minutele anterioare și documentele încărcate. "
+                     + CITARE_SURSE + " Ce manualul nu confirmă marchezi [DE CONFIRMAT INTERN].")
         else:
             blocuri_tr, coada = blocuri_transcriere(s, adauga_bloc=False)
             blocuri = _cu_cache(bloc_context, blocuri_tr)
             nume = ses.nume_coduri(s)
             instr = ((f"=== CE S-A SPUS DE LA ULTIMA SCANARE ===\n{coada}\n\n" if coada else "")
                      + (("Numele vorbitorilor: " + ", ".join(f"{c} = {n}" for c, n in nume.items()) + "\n\n") if nume else "")
-                     + f"=== ÎNTREBAREA CONSULTANTULUI ===\n{intrebare}\n\nRăspunde în română, scurt și concret, "
-                       "cu orele din transcriere între paranteze drepte, de forma [00:12:30]. "
-                       "Nimic peste surse; deducțiile marcate [DEDUCȚIE].")
+                     + f"=== ÎNTREBAREA CONSULTANTULUI ===\n{intrebare}\n\nCaută răspunsul în transcrierea ședinței "
+                       "și în context: minutele anterioare și documentele încărcate. Răspunde în română, scurt și "
+                       "concret. " + CITARE_SURSE + " Nimic peste surse; deducțiile marcate [DEDUCȚIE].")
         r = await _apel(s, instr, max_tokens=4000, efort="medium", system=SISTEM,
                         model_ales=s["setari"]["model_live"], blocuri=blocuri)
         item["raspuns"] = r.text.strip()

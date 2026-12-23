@@ -36,6 +36,7 @@ _dep = cere = acces.cere_modul(MODUL)
 
 EXT_AUDIO = {".mp3", ".m4a", ".mp4", ".wav", ".webm", ".ogg", ".opus", ".aac", ".flac", ".mov"}
 EXT_CONTEXT = {".docx", ".pdf", ".xlsx", ".txt", ".md", ".vtt", ".csv"}
+MAX_CONTEXT = 30  # documente bifate într-o ședință
 FISA_VALABILA_ZILE = 30
 
 
@@ -217,11 +218,14 @@ async def sesiune_noua(req: SesiuneNoua, user=Depends(cere)):
     if p is None:
         raise HTTPException(status_code=404, detail="Alege sau adaugă întâi partenerul.")
     setari, context = None, None
-    if req.din_sesiune:  # pornirea rapidă: setările ultimei ședințe cu același partener
+    if req.din_sesiune:  # pornirea rapidă: setările și contextul ultimei ședințe cu același partener
         try:
             veche = await ses.obtine(email, req.din_sesiune)
             setari = {k: v for k, v in veche["setari"].items()}
             context = [d for d in veche["context"]["documente"]]
+            if veche["stare"] != "pregatire":  # iar ședința aceea intră și ea, prin minuta ei
+                doc = context_db.doc_sesiune(ses.rezumat(veche), p["id"])
+                context = [d for d in context if d.get("id") != doc["id"]][-(MAX_CONTEXT - 1):] + [doc]
         except ses.SesiuneNegasita:
             pass
     s = ses.noua(email, {"id": p["id"], "nume": p["nume"], "tara": p.get("tara", "")}, req.subiect, setari,
@@ -271,7 +275,7 @@ async def modifica_sesiune(sid: str, req: SesiuneModif, user=Depends(cere)):
     if req.agenda is not None and s["stare"] == "pregatire":
         s["agenda"] = ses.agenda_din(req.agenda)
     if req.context is not None and s["stare"] == "pregatire":
-        s["context"]["documente"] = [d for d in req.context if isinstance(d, dict) and d.get("sursa") and d.get("cale")][:30]
+        s["context"]["documente"] = [d for d in req.context if isinstance(d, dict) and d.get("sursa") and d.get("cale")][:MAX_CONTEXT]
     ses.schimbat(s)
     await ses.salveaza(s, fortat=True)
     await asyncio.to_thread(ses.actualizeaza_index, s)
@@ -300,6 +304,13 @@ async def cauta_context(sid: str, q: str = "", user=Depends(cere)):
     s = await _ses(user, sid)
     rez = await asyncio.to_thread(context_db.cauta, s["email"], s["partener"], q or s["subiect"], sid)
     return {"rezultate": rez}
+
+
+@router.get("/sesiuni/{sid}/context/minute")
+async def minute_context(sid: str, user=Depends(cere)):
+    """Minutele făcute cu asistentul, de bifat pentru context: întâi cele cu partenerul ședinței."""
+    s = await _ses(user, sid)
+    return {"minute": await asyncio.to_thread(context_db.minute, s["email"], s["partener"], sid)}
 
 
 class FisierIn(BaseModel):

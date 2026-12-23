@@ -7,6 +7,14 @@ import { api, asteaptaJob, urca } from "@/lib/asistent/api";
 import { Captura, type RezultatCaptare } from "@/lib/asistent/audio";
 import { convertesteLaOpus, esteVtt, mb, MAX_FISIER_CONVERTIT } from "@/lib/asistent/inregistrare";
 import { curataBucati } from "@/lib/asistent/bucatiIdb";
+import {
+  bifeazaToate,
+  comutaDoc,
+  gasiteAfisate,
+  MAX_DOCUMENTE_CONTEXT,
+  minuteVizibile,
+  motiveSesiuni,
+} from "@/lib/asistent/contextMinute";
 import { curataVoci } from "@/lib/asistent/vociIdb";
 import {
   LIMBI,
@@ -130,7 +138,8 @@ function Start({ stare, onSesiune, onDeschide, onReincarcaStare }: Props) {
         {anterioara && (
           <Bifa checked={rapid} onChange={setRapid}>
             <b>Pornire rapidă:</b> iau participanții, glosarul, limbile, modelul, manualele și contextul de la ședința din{" "}
-            {dataLocala(anterioara.creat)} („{anterioara.subiect || "fără subiect"}”).
+            {dataLocala(anterioara.creat)} („{anterioara.subiect || "fără subiect"}”), iar minuta ei intră și ea în context. Alte
+            minute anterioare le bifezi la Pasul 3.
           </Bifa>
         )}
         {eroare && <Mesaj ton="eroare">{eroare}</Mesaj>}
@@ -190,6 +199,9 @@ function Start({ stare, onSesiune, onDeschide, onReincarcaStare }: Props) {
     </div>
   );
 }
+
+/** Eticheta unei ședințe fără minută generată, în lista minutelor de bifat. */
+const ETICHETA_FARA_MINUTA: Record<string, string> = { ciorna: "ciornă", live: "în curs", procesare: "se încheie" };
 
 const NUME_STARE: Record<string, string> = {
   pregatire: "în pregătire",
@@ -618,11 +630,28 @@ function PasAgenda({ sesiune, modifica }: { sesiune: Sesiune; modifica: Modifica
 
 function PasContext({ sesiune, stare, modifica }: { sesiune: Sesiune; stare: StareServicii | null; modifica: Modifica }) {
   const [gasite, setGasite] = useState<DocContext[] | null>(null);
+  const [minute, setMinute] = useState<DocContext[] | null>(null);
+  const [toti, setToti] = useState(false);
   const [lucru, setLucru] = useState("");
   const [q, setQ] = useState("");
   const alese = sesiune.context.documente;
   const disponibile = stare?.manuale ?? [];
   const moduleManuale = stare?.module_manuale ?? {};
+
+  useEffect(() => {
+    let activ = true;
+    api
+      .minuteContext(sesiune.id)
+      .then((r) => activ && setMinute(r.minute))
+      .catch((e) => {
+        if (!activ) return;
+        setMinute([]);
+        setLucru(`Minutele anterioare nu s-au putut încărca: ${e instanceof Error ? e.message : "eroare"}`);
+      });
+    return () => {
+      activ = false;
+    };
+  }, [sesiune.id]);
 
   async function cauta() {
     setLucru("Caut…");
@@ -637,7 +666,12 @@ function PasContext({ sesiune, stare, modifica }: { sesiune: Sesiune; stare: Sta
   }
 
   function comuta(d: DocContext, v: boolean) {
-    modifica({ context: v ? [...alese.filter((x) => x.id !== d.id), d] : alese.filter((x) => x.id !== d.id) });
+    const noi = comutaDoc(alese, d, v);
+    if (noi === alese) {
+      setLucru(`În context intră cel mult ${MAX_DOCUMENTE_CONTEXT} de documente: scoate unul ca să adaugi altul.`);
+      return;
+    }
+    modifica({ context: noi });
   }
 
   async function incarca(fisiere: FileList | null) {
@@ -655,8 +689,25 @@ function PasContext({ sesiune, stare, modifica }: { sesiune: Sesiune; stare: Sta
         return;
       }
     }
-    modifica({ context: [...alese, ...noi] });
-    setLucru("");
+    const toate = [...alese, ...noi];
+    modifica({ context: toate.slice(0, MAX_DOCUMENTE_CONTEXT) });
+    setLucru(
+      toate.length > MAX_DOCUMENTE_CONTEXT
+        ? `În context intră cel mult ${MAX_DOCUMENTE_CONTEXT} de documente; fișiere rămase pe dinafară: ${toate.length - MAX_DOCUMENTE_CONTEXT}.`
+        : ""
+    );
+  }
+
+  const vizibile = minuteVizibile(minute ?? [], toti);
+  const cuAltii = (minute ?? []).filter((d) => !d.acelasi_partener).length;
+  const motive = motiveSesiuni(gasite ?? []);
+  const alteGasite = gasite ? gasiteAfisate(gasite, minute) : null;
+
+  function bifeazaVizibile() {
+    const toate = bifeazaToate(alese, vizibile);
+    const ramase = vizibile.filter((d) => !toate.some((x) => x.id === d.id)).length;
+    modifica({ context: toate });
+    setLucru(ramase ? `În context intră cel mult ${MAX_DOCUMENTE_CONTEXT} de documente; din listă au rămas nebifate: ${ramase}.` : "");
   }
 
   const propuse = useMemo(() => {
@@ -676,7 +727,48 @@ function PasContext({ sesiune, stare, modifica }: { sesiune: Sesiune; stare: Sta
   const modAles = sesiune.setari.module_manuale.length ? sesiune.setari.module_manuale : propuse;
 
   return (
-    <Pas titlu="Pasul 3 · Context din baza de date" sub="Contextul anterior nu intră automat: caută, apoi bifează ce intră. Poți adăuga și fișiere (.docx, .pdf, .xlsx, .txt).">
+    <Pas
+      titlu="Pasul 3 · Context din baza de date"
+      sub="Bifează minutele anterioare și documentele care intră în context: asistentul le folosește la corelări, în discuție și la minută. Nimic nu intră automat. Poți căuta și în Repository sau adăuga fișiere (.docx, .pdf, .xlsx, .txt)."
+    >
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-600">Minutele făcute cu asistentul</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {cuAltii > 0 && (
+              <Bifa checked={toti} onChange={setToti}>
+                și cele cu alți parteneri ({cuAltii})
+              </Bifa>
+            )}
+            {vizibile.length > 1 && (
+              <Buton mic tip="tertiar" onClick={bifeazaVizibile}>
+                Bifează toate
+              </Buton>
+            )}
+          </div>
+        </div>
+        {minute === null ? (
+          <p className="text-xs text-slate-500">Se încarcă…</p>
+        ) : vizibile.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            {cuAltii
+              ? `Nicio ședință anterioară cu ${sesiune.partener.nume}. Le vezi pe celelalte cu „și cele cu alți parteneri”.`
+              : "Nicio ședință anterioară încă."}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-1 max-h-72 overflow-auto border border-slate-100 rounded-lg p-2">
+            {vizibile.map((d) => (
+              <Bifa key={d.id} checked={alese.some((x) => x.id === d.id)} onChange={(v) => comuta(d, v)}>
+                <span title={d.minute ? "Intră minuta generată din ședința aceea." : "Fără minută generată: intră notițele și transcrierea."}>
+                  <Eticheta ton={d.minute ? "verde" : "gri"}>{d.minute ? "minută" : ETICHETA_FARA_MINUTA[d.stare ?? ""] ?? "transcriere"}</Eticheta>
+                </span>{" "}
+                <b>{d.nume}</b>
+                {motive.get(d.id) && <span className="text-slate-500"> — {motive.get(d.id)}</span>}
+              </Bifa>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
         <input className={`${INPUT} min-w-[240px]`} placeholder="cuvinte în plus (opțional)" value={q} onChange={(e) => setQ(e.target.value)} />
         <Buton onClick={cauta}>🔎 Caută în baza de date</Buton>
@@ -686,10 +778,14 @@ function PasContext({ sesiune, stare, modifica }: { sesiune: Sesiune; stare: Sta
         </label>
       </div>
       {lucru && <Mesaj>{lucru}</Mesaj>}
-      {gasite && (
+      {alteGasite && (
         <div className="flex flex-col gap-1 max-h-72 overflow-auto border border-slate-100 rounded-lg p-2">
-          {gasite.length === 0 && <p className="text-xs text-slate-500">N-am găsit nimic după partener și subiect.</p>}
-          {gasite.map((d) => (
+          {alteGasite.length === 0 && (
+            <p className="text-xs text-slate-500">
+              {gasite?.length ? "Ce s-a găsit e deja în lista de minute de mai sus." : "N-am găsit nimic după partener și subiect."}
+            </p>
+          )}
+          {alteGasite.map((d) => (
             <Bifa key={d.id} checked={alese.some((x) => x.id === d.id)} onChange={(v) => comuta(d, v)}>
               <Eticheta ton="albastru">{d.tip}</Eticheta> <b>{d.nume}</b> <span className="text-slate-500">— {d.motiv}</span>
             </Bifa>
@@ -697,8 +793,8 @@ function PasContext({ sesiune, stare, modifica }: { sesiune: Sesiune; stare: Sta
         </div>
       )}
       {alese.length > 0 && (
-        <div className="text-xs">
-          <p className="font-semibold text-slate-600 mb-1">Intră în context ({alese.length}):</p>
+        <div className="text-xs flex flex-col gap-1">
+          <p className="font-semibold text-slate-600">Intră în context ({alese.length}):</p>
           <div className="flex flex-wrap gap-1.5">
             {alese.map((d) => (
               <span key={d.id} className="inline-flex items-center gap-1 bg-[#eef0f8] text-[#18257f] rounded-lg px-2 py-0.5">
@@ -709,6 +805,10 @@ function PasContext({ sesiune, stare, modifica }: { sesiune: Sesiune; stare: Sta
               </span>
             ))}
           </div>
+          <p className="text-[10.5px] text-slate-400">
+            În context încap cam 90.000 de caractere, împărțite egal între documente; unul mai lung se scurtează, cu începutul și sfârșitul
+            păstrate.
+          </p>
         </div>
       )}
       <div className="border-t border-slate-100 pt-3 flex flex-col gap-2">
