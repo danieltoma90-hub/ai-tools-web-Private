@@ -10,6 +10,8 @@ nimic: numele, limba și prezența lor stau doar în memorie și se șterg la î
 
 Laptopul gazdei deschide câte un flux Soniox pentru fiecare limbă cerută de invitați (limba gazdei se
 împarte cu fluxul ei) și trimite aici, la ~1 s, frazele fiecărei limbi. Invitații le citesc tot la ~1 s.
+Un invitat poate urmări două limbi deodată, în două coloane: fiecare coloană citește limba ei cu
+același bilet, iar costul rămâne pe limbă, nu pe om.
 Ambele drumuri merg direct la backend, cu un bilet semnat, nu prin proxy-ul Vercel: o ședință de 6 ore
 cu 4 invitați ar trece altfel peste 100.000 de cereri prin el, aproape o zecime din cota lunară.
 
@@ -30,6 +32,7 @@ from datetime import datetime, timezone
 from asistent.sesiune import in_sedinta
 
 LIMBI = ("tr", "en", "ro")
+MAX_COLOANE = 2  # pagina invitatului arată una sau două limbi deodată
 MAX_INVITATI = 20  # conectați în același timp
 MAX_INTRARI = 3 * MAX_INVITATI  # cu tot cu cei plecați de curând
 MAX_NUME = 40
@@ -126,7 +129,7 @@ def _nume(x) -> str:
 
 def _intrare_noua(f: dict, id_: str, t: float) -> dict:
     f["nr"] += 1
-    p = f["prezenta"][id_] = {"nume": f"Invitat {f['nr']}", "limba": "", "ultim": t, "intrare": {}}
+    p = f["prezenta"][id_] = {"nume": f"Invitat {f['nr']}", "limba": "", "limbi": [], "ultim": t, "intrare": {}}
     return p
 
 
@@ -255,20 +258,29 @@ def _uita_vechi(t: float) -> None:
         del _fire[sid]
 
 
+def coloane(limba: str, trimise: str = "") -> list[str]:
+    """Limbile pe care le arată acum pagina invitatului, în ordinea coloanelor (`trimise`, ca „tr,en”).
+    Limba citită intră mereu; o pagină veche, care nu trimite nimic, arată doar limba citită."""
+    alese = list(dict.fromkeys(x for x in (trimise or "")[:64].split(",") if x in LIMBI))[:MAX_COLOANE]
+    return alese if limba in alese else [limba, *alese][:MAX_COLOANE]
+
+
 def cerute(s: dict) -> list[str]:
-    """Limbile invitaților conectați acum: pentru fiecare, laptopul gazdei ține un flux deschis."""
+    """Limbile invitaților conectați acum (una sau două de fiecare): pentru fiecare, laptopul gazdei
+    ține un flux deschis."""
     t = _acum()
     f = _fire.get(s["id"])
     if not f:
         return []
-    return sorted({p["limba"] for p in f["prezenta"].values() if p["limba"] in LIMBI and t - p["ultim"] <= PREZENT_S})
+    return sorted({x for p in f["prezenta"].values() if t - p["ultim"] <= PREZENT_S for x in p["limbi"]})
 
 
 def stare_invitati(s: dict) -> list[dict]:
     """Invitații de acum, în ordinea intrării; cei plecați rămân o vreme, ca „deconectați”."""
     t = _acum()
     prezenta = (_fire.get(s["id"]) or {}).get("prezenta", {})
-    return [{"id": i, "nume": p["nume"], "limba": p["limba"], "conectat": t - p["ultim"] <= PREZENT_S}
+    return [{"id": i, "nume": p["nume"], "limba": p["limba"], "limbi": list(p["limbi"]),
+             "conectat": t - p["ultim"] <= PREZENT_S}
             for i, p in prezenta.items() if t - p["ultim"] <= UITA_INVITAT_S]
 
 
@@ -327,13 +339,17 @@ def gol(s: dict | None, limba: str, stare: str, ver: int = 0) -> dict:
             "deschis": None, "ver": ver, "titlu": titlu(s) if s else ""}
 
 
-def citeste(s: dict, id_: str, limba: str, dupa: int) -> dict:
-    """Ce vede invitatul pe limba lui: frazele schimbate după versiunea `dupa`, de când a intrat."""
+def citeste(s: dict, id_: str, limba: str, dupa: int, limbi: str = "") -> dict:
+    """Ce vede invitatul pe limba lui: frazele schimbate după versiunea `dupa`, de când a intrat.
+
+    Cu două coloane, fiecare citește limba ei cu același bilet, iar `limbi` spune ce arată pagina
+    acum („tr,en”): o coloană închisă nu mai cere limba ei de la citirea următoare."""
     t = _acum()
     f = _fir(s["id"])
     f["atins"] = t
     p = f["prezenta"].get(id_) or _intrare_noua(f, id_, t)
-    p["limba"], p["ultim"] = limba, t
+    p["limbi"] = coloane(limba, limbi)
+    p["limba"], p["ultim"] = p["limbi"][0], t
     fl = f["limbi"].get(limba)
     if limba not in p["intrare"]:
         # textul de dinainte nu se arată: invitatul vede de când a intrat pe limba asta

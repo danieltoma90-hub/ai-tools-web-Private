@@ -106,9 +106,12 @@ async def _trimite(client, sid: str, bilet: str, limbi: dict, stare: str = "live
     return r.json()
 
 
-async def _citeste(client, sid: str, bilet: str, limba: str, dupa: int = 0):
+async def _citeste(client, sid: str, bilet: str, limba: str, dupa: int = 0, limbi: str | None = None):
     app.dependency_overrides.clear()  # invitatul citește direct, doar cu biletul
-    return await client.get(f"{T}/fir/{sid}", params={"bilet": bilet, "limba": limba, "dupa": dupa})
+    params = {"bilet": bilet, "limba": limba, "dupa": dupa}
+    if limbi is not None:  # pagina cu două coloane spune la fiecare citire ce limbi arată
+        params["limbi"] = limbi
+    return await client.get(f"{T}/fir/{sid}", params=params)
 
 
 async def _incheie(client, sid: str, monkeypatch) -> None:
@@ -424,6 +427,57 @@ async def test_limba_nu_mai_e_ceruta_cand_invitatul_pleaca(client, depozit_memor
     ceas[0] += inv.PREZENT_S + 1
     raspuns = await _trimite(client, sid, b_gazda, {})
     assert raspuns["cerute"] == [] and raspuns["invitati"][0]["conectat"] is False
+
+
+# ── două coloane: un invitat citește în două limbi ─────────────────────────
+
+async def test_invitatul_cu_doua_coloane_cere_ambele_limbi(client, depozit_memorie, ceas):
+    """Cele două coloane citesc fiecare limba ei, cu același bilet; gazda ține deschise ambele fluxuri,
+    iar în lista ei invitatul apare o singură dată, cu ambele limbi, în ordinea coloanelor."""
+    sid, cod = await _cu_link(client)
+    b_ayse, b_gazda = (await _intra(client, sid, cod, nume="Ayşe"))["bilet"], await _bilet_gazda(client, sid)
+    await _citeste(client, sid, b_ayse, "tr", limbi="tr,en")
+    await _citeste(client, sid, b_ayse, "en", limbi="tr,en")
+    raspuns = await _trimite(client, sid, b_gazda, {})
+    assert raspuns["cerute"] == ["en", "tr"]
+    assert [(i["nume"], i["limba"], i["limbi"]) for i in raspuns["invitati"]] == [("Ayşe", "tr", ["tr", "en"])]
+
+    # fiecare coloană primește doar limba ei
+    await _trimite(client, sid, b_gazda, {
+        "tr": {"linii": [_linie(1, "Bună ziua", "Merhaba")], "deschis": None},
+        "en": {"linii": [_linie(1, "Bună ziua", "Hello")], "deschis": None},
+    })
+    tr = (await _citeste(client, sid, b_ayse, "tr", limbi="tr,en")).json()
+    en = (await _citeste(client, sid, b_ayse, "en", limbi="tr,en")).json()
+    assert [x["trad"] for x in tr["linii"]] == ["Merhaba"] and [x["trad"] for x in en["linii"]] == ["Hello"]
+    assert tr["pornita"] is True and en["pornita"] is True
+
+
+async def test_coloana_inchisa_nu_mai_cere_limba_ei(client, depozit_memorie, ceas):
+    """Invitatul închide a doua coloană: limba ei nu mai e cerută de la citirea următoare, fără să
+    aștepte ca invitatul să pară plecat."""
+    sid, cod = await _cu_link(client)
+    b_ayse, b_gazda = (await _intra(client, sid, cod))["bilet"], await _bilet_gazda(client, sid)
+    await _citeste(client, sid, b_ayse, "tr", limbi="tr,en")
+    assert (await _trimite(client, sid, b_gazda, {}))["cerute"] == ["en", "tr"]
+    await _citeste(client, sid, b_ayse, "tr", limbi="tr")
+    raspuns = await _trimite(client, sid, b_gazda, {})
+    assert raspuns["cerute"] == ["tr"] and raspuns["invitati"][0]["limbi"] == ["tr"]
+
+
+async def test_limbile_coloanelor_sunt_curatate(client, depozit_memorie, ceas):
+    """Limba citită intră mereu în listă, chiar dacă pagina n-o trimite; restul: doar tr, en, ro, fără
+    dubluri, cel mult câte una pe coloană. O pagină veche, fără `limbi`, merge ca până acum."""
+    sid, cod = await _cu_link(client)
+    b_ayse, b_gazda = (await _intra(client, sid, cod))["bilet"], await _bilet_gazda(client, sid)
+    assert (await _citeste(client, sid, b_ayse, "en", limbi="xx,en,en,ro,tr")).status_code == 200
+    raspuns = await _trimite(client, sid, b_gazda, {})
+    assert raspuns["invitati"][0]["limbi"] == ["en", "ro"] and raspuns["cerute"] == ["en", "ro"]
+    await _citeste(client, sid, b_ayse, "tr", limbi="en,ro")
+    assert (await _trimite(client, sid, b_gazda, {}))["invitati"][0]["limbi"] == ["tr", "en"]
+    await _citeste(client, sid, b_ayse, "ro")
+    raspuns = await _trimite(client, sid, b_gazda, {})
+    assert raspuns["invitati"][0]["limbi"] == ["ro"] and raspuns["invitati"][0]["limba"] == "ro" and raspuns["cerute"] == ["ro"]
 
 
 async def test_pauza_si_gazda_tacuta(client, depozit_memorie, ceas):

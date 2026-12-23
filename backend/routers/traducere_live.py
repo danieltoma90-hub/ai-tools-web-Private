@@ -74,8 +74,9 @@ def _verifica(b: str, sid: str, rol: str) -> dict:
 
 
 @router.get("/fir/{sid}")
-async def citeste_fir(sid: str, bilet: str = "", limba: str = "", dupa: int = 0):
-    """Invitatul: frazele limbii lui de la versiunea `dupa`. Fără cont, doar biletul."""
+async def citeste_fir(sid: str, bilet: str = "", limba: str = "", dupa: int = 0, limbi: str = ""):
+    """Invitatul: frazele limbii lui de la versiunea `dupa`. Fără cont, doar biletul. Pagina cu două
+    coloane trimite și `limbi` („tr,en”): ce limbi arată acum, ca gazda să nu le traducă degeaba."""
     date = _verifica(bilet, sid, "invitat")
     if limba not in inv.LIMBI:
         raise HTTPException(status_code=422, detail="Limba poate fi tr, en sau ro.")
@@ -88,7 +89,7 @@ async def citeste_fir(sid: str, bilet: str = "", limba: str = "", dupa: int = 0)
         inv.verifica_intrarea(s, date)
     except inv.EroareInvitat as e:
         raise HTTPException(status_code=e.cod, detail=str(e))
-    return inv.citeste(s, date["i"], limba, max(0, dupa))
+    return inv.citeste(s, date["i"], limba, max(0, dupa), limbi)
 
 
 class LotFir(BaseModel):

@@ -85,8 +85,11 @@ export const invitat = {
   despre: (sid: string, cod: string) => cerereInvitat<DespreLink>(`/traducere-live/link/${sid}`, post({ cod })),
   intra: (sid: string, cod: string, id: string, nume: string) =>
     cerereInvitat<IntrareInvitat>(`/traducere-live/link/${sid}/bilet`, post({ cod, id, nume })),
-  citeste: (sid: string, bilet: string, limba: string, dupa: number) =>
+  /** `limbi`: ce limbi arată acum pagina, în ordinea coloanelor („tr,en”), ca gazda să le traducă doar
+   *  pe acestea. */
+  citeste: (sid: string, bilet: string, limba: string, dupa: number, limbi: string[] = [limba]) =>
     cerereInvitat<RaspunsFirInvitat>(
-      `/traducere-live/fir/${sid}?bilet=${encodeURIComponent(bilet)}&limba=${limba}&dupa=${dupa}`
+      `/traducere-live/fir/${sid}?bilet=${encodeURIComponent(bilet)}&limba=${limba}&dupa=${dupa}` +
+        `&limbi=${encodeURIComponent(limbi.join(","))}`
     ),
 };

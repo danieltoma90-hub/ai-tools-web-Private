@@ -1,17 +1,23 @@
 "use client";
 // Traducere live pentru invitați: pagina deschisă din linkul ședinței (/live#s=<ședința>&c=<cod>), fără
 // cont. Invitatul își scrie numele (opțional), își alege limba și vede frazele traduse în ea, la o
-// secundă-două după gazdă. Nu vede asistentul, agenda sau minuta, iar alegerea lui nu schimbă ce văd
-// ceilalți. Pagina vorbește în limba aleasă pentru citire: invitații pot fi din Turcia sau de oriunde.
+// secundă-două după gazdă. Cu „două limbi” pagina se împarte în două coloane, fiecare cu limba ei (de
+// exemplu turca pentru un coleg și engleza pentru altul); pe telefon coloanele stau una sub alta. Nu
+// vede asistentul, agenda sau minuta, iar alegerea lui nu schimbă ce văd ceilalți. Pagina vorbește în
+// limba primei coloane, iar fiecare coloană în limba ei: invitații pot fi din Turcia sau de oriunde.
 // Pe server nu rămâne nimic despre invitat după ședință; numele și id-ul primit stau doar în tab
-// (sessionStorage), ca o reîncărcare a paginii să nu ceară din nou numele.
+// (sessionStorage), ca o reîncărcare a paginii să nu ceară din nou numele. Limbile alese și „două
+// limbi” le ține minte dispozitivul (localStorage).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Bifa, Buton, Comutator, Mesaj } from "@/components/asistent/ui";
 import { EroareFir, invitat, type DespreLink } from "@/lib/asistent/fir";
+import { aDouaLimba, alegeInColoana, limbiCerute } from "@/lib/asistent/limbiInvitat";
 import { LIMBI, NUME_LIMBA, hms, type DeschisFir, type Limba, type LinieFir, type RaspunsFirInvitat } from "@/lib/asistent/tipuri";
 
 const CITIRE_MS = 1000;
 const CHEIE_LIMBA = "traducere-live-limba";
+const CHEIE_LIMBA2 = "traducere-live-limba2";
+const CHEIE_DOUA = "traducere-live-doua";
 const MARIMI = { m: "text-base", l: "text-lg", xl: "text-2xl" } as const;
 type Marime = keyof typeof MARIMI;
 
@@ -24,6 +30,7 @@ const TEXT = {
     numele: "Numele tău (opțional)",
     numeExemplu: "ex. Ayşe Yılmaz",
     citesc: "Citesc în",
+    douaLimbi: "două limbi",
     intra: "Intră",
     intru: "Intru…",
     explicatie: "Vezi traducerea ședinței în limba aleasă, de când intri. Ce alegi tu nu schimbă ce văd ceilalți.",
@@ -53,6 +60,7 @@ const TEXT = {
     numele: "Your name (optional)",
     numeExemplu: "e.g. John Smith",
     citesc: "Read in",
+    douaLimbi: "two languages",
     intra: "Join",
     intru: "Joining…",
     explicatie:
@@ -83,6 +91,7 @@ const TEXT = {
     numele: "Adınız (isteğe bağlı)",
     numeExemplu: "ör. Ayşe Yılmaz",
     citesc: "Dil",
+    douaLimbi: "iki dil",
     intra: "Katıl",
     intru: "Katılınıyor…",
     explicatie:
@@ -126,16 +135,35 @@ function citesteAdresa(hash: string): { sid: string; cod: string } | null {
   return sid && cod ? { sid, cod } : null;
 }
 
+function dinDispozitiv(cheie: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(cheie);
+  } catch {
+    return null; // stocare blocată
+  }
+}
+
+function peDispozitiv(cheie: string, valoare: string) {
+  try {
+    window.localStorage.setItem(cheie, valoare);
+  } catch {
+    // stocare blocată: alegerea ține cât e deschisă pagina
+  }
+}
+
 function limbaImplicita(): Limba {
   if (typeof window === "undefined") return "en";
-  try {
-    const salvata = window.localStorage.getItem(CHEIE_LIMBA);
-    if (salvata && (LIMBI as string[]).includes(salvata)) return salvata as Limba;
-  } catch {
-    // stocare blocată
-  }
+  const salvata = dinDispozitiv(CHEIE_LIMBA);
+  if (salvata && (LIMBI as string[]).includes(salvata)) return salvata as Limba;
   const nav = navigator.language.slice(0, 2);
   return nav === "tr" ? "tr" : nav === "ro" ? "ro" : "en";
+}
+
+/** Limbile celor două coloane: prima e limba paginii; a doua se vede doar cu „două limbi”. */
+function limbiImplicite(): [Limba, Limba] {
+  const prima = limbaImplicita();
+  return [prima, aDouaLimba(prima, dinDispozitiv(CHEIE_LIMBA2))];
 }
 
 const cheieTab = (sid: string) => `traducere-live:${sid}`;
@@ -173,18 +201,24 @@ export default function TraducereInvitat() {
   // adresa se citește doar în browser: la randarea pe server (și la hidratare) pagina e goală
   const hash = useSyncExternalStore(abonareHash, () => window.location.hash, () => null);
   const adresa = useMemo(() => (hash === null ? undefined : citesteAdresa(hash)), [hash]);
-  const [limba, setLimba] = useState<Limba>(limbaImplicita);
+  const [limbi, setLimbi] = useState<[Limba, Limba]>(limbiImplicite);
+  const [doua, setDoua] = useState(() => dinDispozitiv(CHEIE_DOUA) === "1");
   const [cine, setCine] = useState<Cine | null | undefined>(undefined);
+  const limba = limbi[0];
   const t = TEXT[limba];
 
-  const alegeLimba = useCallback((l: Limba) => {
-    try {
-      window.localStorage.setItem(CHEIE_LIMBA, l);
-    } catch {
-      // stocare blocată
-    }
-    setLimba(l);
-  }, []);
+  // coloanele nu arată niciodată aceeași limbă: limba celeilalte coloane le schimbă între ele (și
+  // când a doua coloană e ascunsă, ca la deschiderea ei să nu repete prima)
+  const alege = (coloana: 0 | 1, l: Limba) => {
+    const noi = alegeInColoana(limbi, coloana, l);
+    peDispozitiv(CHEIE_LIMBA, noi[0]);
+    peDispozitiv(CHEIE_LIMBA2, noi[1]);
+    setLimbi(noi);
+  };
+  const alegeDoua = (v: boolean) => {
+    peDispozitiv(CHEIE_DOUA, v ? "1" : "0");
+    setDoua(v);
+  };
 
   if (adresa === undefined) return <div className="min-h-screen bg-[#f5f6fa]" />;
   // reîncărcarea paginii intră direct, cu numele și id-ul ținute de tab
@@ -209,9 +243,11 @@ export default function TraducereInvitat() {
           sid={adresa.sid}
           cod={adresa.cod}
           cine={curent}
-          limba={limba}
+          limbi={limbi}
+          doua={doua}
           t={t}
-          onLimba={alegeLimba}
+          onAlege={alege}
+          onDoua={alegeDoua}
           onIesi={() => {
             inTab(adresa.sid, null);
             setCine(null);
@@ -223,7 +259,7 @@ export default function TraducereInvitat() {
           cod={adresa.cod}
           limba={limba}
           t={t}
-          onLimba={alegeLimba}
+          onLimba={(l) => alege(0, l)}
           onIntrat={(c) => {
             inTab(adresa.sid, { id: c.id, nume: c.nume });
             setCine(c);
@@ -380,33 +416,53 @@ function afisare(x: { text: string; trad: string; limba: string }, limba: string
   return { principal: x.trad.trim() || x.text, original: x.text, asteapta: !x.trad.trim() };
 }
 
+/** Ce citește pagina dintr-o limbă: frazele închise, fraza deschisă și dacă gazda a pornit-o. */
+type DateLimba = { linii: LinieFir[]; deschis: DeschisFir | null; pornita: boolean };
+type FireLimbi = Partial<Record<Limba, DateLimba>>;
+const FARA_LINII: LinieFir[] = [];
+
+/** La încheiere, fraza deschisă dispare din fiecare coloană; textul rămâne. */
+function faraDeschis(v: FireLimbi): FireLimbi {
+  const noi: FireLimbi = {};
+  for (const [l, d] of Object.entries(v) as [Limba, DateLimba][]) noi[l] = { ...d, deschis: null, pornita: false };
+  return noi;
+}
+
 function Traducere({
   sid,
   cod,
   cine,
-  limba,
+  limbi,
+  doua,
   t,
-  onLimba,
+  onAlege,
+  onDoua,
   onIesi,
 }: {
   sid: string;
   cod: string;
   cine: Cine;
-  limba: Limba;
+  limbi: [Limba, Limba];
+  doua: boolean;
   t: Texte;
-  onLimba: (l: Limba) => void;
+  onAlege: (coloana: 0 | 1, l: Limba) => void;
+  onDoua: (v: boolean) => void;
   onIesi: () => void;
 }) {
-  const [linii, setLinii] = useState<LinieFir[]>([]);
-  const [deschis, setDeschis] = useState<DeschisFir | null>(null);
-  const [stare, setStare] = useState<Pick<RaspunsFirInvitat, "stare" | "gazda_activa" | "pornita"> | null>(null);
+  const [fire, setFire] = useState<FireLimbi>({});
+  const [stare, setStare] = useState<Pick<RaspunsFirInvitat, "stare" | "gazda_activa"> | null>(null);
   const [titlu, setTitlu] = useState("");
   const [problema, setProblema] = useState<Problema | null>(null);
   const [cuOriginal, setCuOriginal] = useState(false);
   const [marime, setMarime] = useState<Marime>("l");
-  const [laZi, setLaZi] = useState(true);
-  const zona = useRef<HTMLDivElement | null>(null);
-  const r = useRef({ bilet: cine.bilet, id: cine.id, ver: 0, linii: new Map<number, LinieFir>(), gen: 0 });
+  const r = useRef({
+    bilet: cine.bilet,
+    id: cine.id,
+    gen: 0,
+    fire: new Map<Limba, { ver: number; linii: Map<number, LinieFir> }>(),
+  });
+  const aratate = limbiCerute(limbi, doua);
+  const cheie = aratate.join(",");
 
   // biletul ține 10 minute; următorul se cere tot cu linkul, cu același id (rămâne același invitat)
   const intra = useCallback(async () => {
@@ -417,12 +473,14 @@ function Traducere({
     if (b.titlu) setTitlu(b.titlu);
   }, [sid, cod, cine.nume]);
 
-  // citirea firului: o cerere pe secundă; o limbă nouă începe de la zero (de acum încolo)
+  // citirea: o dată pe secundă, câte o cerere pentru fiecare limbă de pe ecran, cu același bilet. O
+  // limbă care rămâne pe ecran își păstrează textul; una nouă (sau adusă înapoi) începe de la zero
   useEffect(() => {
     const x = r.current;
     const gen = ++x.gen;
-    x.ver = 0;
-    x.linii = new Map();
+    const pe = cheie.split(",") as Limba[];
+    for (const l of [...x.fire.keys()]) if (!pe.includes(l)) x.fire.delete(l);
+    for (const l of pe) if (!x.fire.has(l)) x.fire.set(l, { ver: 0, linii: new Map() });
     let tm: ReturnType<typeof setTimeout> | null = null;
     const urmatoarea = (ms: number) => {
       if (x.gen === gen) tm = setTimeout(() => void citeste(), ms);
@@ -431,13 +489,19 @@ function Traducere({
       if (x.gen !== gen) return;
       try {
         if (!x.bilet) await intra();
-        const rasp = await invitat.citeste(sid, x.bilet, limba, x.ver);
+        const raspunsuri = await Promise.all(pe.map((l) => invitat.citeste(sid, x.bilet, l, x.fire.get(l)!.ver, pe)));
         if (x.gen !== gen) return;
-        for (const l of rasp.linii) x.linii.set(l.k, l);
-        x.ver = rasp.ver; // după o repornire a serverului, versiunea o ia de la capăt
-        setLinii([...x.linii.values()].sort((a, b) => a.k - b.k));
-        setDeschis(rasp.deschis);
-        setStare({ stare: rasp.stare, gazda_activa: rasp.gazda_activa, pornita: rasp.pornita });
+        const noi: FireLimbi = {};
+        pe.forEach((l, i) => {
+          const f = x.fire.get(l)!;
+          const rasp = raspunsuri[i];
+          for (const linie of rasp.linii) f.linii.set(linie.k, linie);
+          f.ver = rasp.ver; // după o repornire a serverului, versiunea o ia de la capăt
+          noi[l] = { linii: [...f.linii.values()].sort((a, b) => a.k - b.k), deschis: rasp.deschis, pornita: rasp.pornita };
+        });
+        const rasp = raspunsuri[0];
+        setFire(noi);
+        setStare({ stare: rasp.stare, gazda_activa: rasp.gazda_activa });
         if (rasp.titlu) setTitlu(rasp.titlu);
         setProblema(null);
         if (rasp.stare === "incheiata") return; // gata: textul rămâne pe ecran, cererile se opresc
@@ -450,8 +514,8 @@ function Traducere({
           return urmatoarea(300);
         }
         if (p === "incheiata") {
-          setStare({ stare: "incheiata", gazda_activa: false, pornita: false });
-          setDeschis(null);
+          setStare({ stare: "incheiata", gazda_activa: false });
+          setFire(faraDeschis);
           setProblema(null);
           return;
         }
@@ -467,30 +531,25 @@ function Traducere({
       x.gen += 1;
       if (tm) clearTimeout(tm);
     };
-  }, [sid, limba, intra]);
+  }, [sid, cheie, intra]);
 
-  // derulare: rămâne la zi cât timp cititorul nu a urcat în text
-  useEffect(() => {
-    const z = zona.current;
-    if (z && laZi) z.scrollTop = z.scrollHeight;
-  }, [linii, deschis, laZi]);
-
-  const alege = (l: Limba) => {
-    if (l === limba) return;
-    setLinii([]);
-    setDeschis(null);
-    setStare(null);
-    setLaZi(true);
-    onLimba(l);
-  };
-
-  const d = deschis ? afisare(deschis, limba) : null;
   const marimeText = MARIMI[marime];
   const definitiv = problema === "linkNevalabil" || problema === "scos";
-  const numeLimba = t.limbi[limba];
+  const transmite = !problema && stare?.stare === "live" && stare.gazda_activa;
+  const coloana = (l: Limba, i: 0 | 1) => (
+    <Coloana
+      key={l}
+      limba={l}
+      date={fire[l]}
+      transmite={transmite}
+      marimeText={marimeText}
+      cuOriginal={cuOriginal}
+      onLimba={doua ? (n) => onAlege(i, n) : undefined}
+    />
+  );
 
   return (
-    <main className="flex-1 min-h-0 flex flex-col gap-2 p-2 md:p-4 max-w-5xl w-full mx-auto">
+    <main className={`flex-1 min-h-0 flex flex-col gap-2 p-2 md:p-4 w-full mx-auto ${doua ? "max-w-7xl" : "max-w-5xl"}`}>
       <div className="bg-white border border-[#e2e5f0] rounded-xl px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1 basis-56">
           <span
@@ -507,9 +566,16 @@ function Traducere({
             <div className="text-[11px] text-slate-500 truncate">{cine.nume}</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-slate-600">{t.citesc}</span>
-          <AlegeLimba limba={limba} onLimba={alege} />
+        <div className="flex items-center gap-3">
+          {!doua && (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-slate-600">{t.citesc}</span>
+              <AlegeLimba limba={limbi[0]} onLimba={(l) => onAlege(0, l)} />
+            </div>
+          )}
+          <Bifa checked={doua} onChange={onDoua}>
+            {t.douaLimbi}
+          </Bifa>
         </div>
         <div className="flex items-center gap-3">
           <Bifa checked={cuOriginal} onChange={setCuOriginal}>
@@ -527,8 +593,61 @@ function Traducere({
       {!problema && stare?.stare === "pauza" && <Mesaj ton="atentie">{t.pauza}</Mesaj>}
       {!problema && stare?.stare === "asteptare" && <Mesaj>{t.asteptare}</Mesaj>}
       {!problema && stare?.stare === "live" && !stare.gazda_activa && <Mesaj ton="atentie">{t.gazdaTacuta}</Mesaj>}
-      {!problema && stare?.stare === "live" && stare.gazda_activa && !stare.pornita && <Mesaj>{t.pornesc(numeLimba)}</Mesaj>}
 
+      {doua ? (
+        // pe ecran lat, alăturate; pe telefon, una sub alta, fiecare cu derularea ei
+        <div className="flex-1 min-h-0 grid grid-rows-2 md:grid-rows-1 md:grid-cols-2 gap-2">
+          {aratate.map((l, i) => coloana(l, i as 0 | 1))}
+        </div>
+      ) : (
+        coloana(limbi[0], 0)
+      )}
+    </main>
+  );
+}
+
+/** O coloană de citire: frazele unei limbi, cu ora, și fraza încă deschisă. Vorbește în limba ei. */
+function Coloana({
+  limba,
+  date,
+  transmite,
+  marimeText,
+  cuOriginal,
+  onLimba,
+}: {
+  limba: Limba;
+  date: DateLimba | undefined;
+  /** Ședința e live și gazda transmite: o limbă încă nepornită spune că pornește. */
+  transmite: boolean;
+  marimeText: string;
+  cuOriginal: boolean;
+  /** Cu două coloane, fiecare își are deasupra comutatorul de limbă. */
+  onLimba?: (l: Limba) => void;
+}) {
+  const t = TEXT[limba];
+  const zona = useRef<HTMLDivElement | null>(null);
+  const [laZi, setLaZi] = useState(true);
+  const linii = date?.linii ?? FARA_LINII;
+  const deschis = date?.deschis ?? null;
+
+  // derulare: rămâne la zi cât timp cititorul nu a urcat în text
+  useEffect(() => {
+    const z = zona.current;
+    if (z && laZi) z.scrollTop = z.scrollHeight;
+  }, [linii, deschis, laZi]);
+
+  const d = deschis ? afisare(deschis, limba) : null;
+  const numeLimba = t.limbi[limba];
+
+  return (
+    <section lang={limba} className="flex-1 min-h-0 flex flex-col gap-2">
+      {onLimba && (
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[11px] font-semibold text-slate-600">{t.citesc}</span>
+          <AlegeLimba limba={limba} onLimba={onLimba} />
+        </div>
+      )}
+      {transmite && date && !date.pornita && <Mesaj>{t.pornesc(numeLimba)}</Mesaj>}
       <div
         ref={zona}
         onScroll={(e) => {
@@ -582,6 +701,6 @@ function Traducere({
           </Buton>
         </div>
       )}
-    </main>
+    </section>
   );
 }

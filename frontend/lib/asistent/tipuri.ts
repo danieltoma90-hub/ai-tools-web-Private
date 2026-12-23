@@ -211,8 +211,9 @@ export type Sesiune = {
 /** Linkul invitaților: cine îl are intră fără cont, doar la traducerea live. */
 export type LinkInvitati = { cod: string; creat: string };
 
-/** Un invitat, cum îl vede gazda: numele dat de el, dacă e conectat acum și în ce limbă citește. */
-export type Invitat = { id: string; nume: string; conectat: boolean; limba: string };
+/** Un invitat, cum îl vede gazda: numele dat de el, dacă e conectat acum și în ce limbă citește
+ *  (`limbi`: una, sau două când urmărește două coloane; lipsește la un server mai vechi). */
+export type Invitat = { id: string; nume: string; conectat: boolean; limba: string; limbi?: string[] };
 export type StareInvitati = { link: LinkInvitati | null; invitati: Invitat[] };
 
 /** O frază din firul unei limbi, cum o văd invitații: originalul, traducerea și limba vorbirii. */

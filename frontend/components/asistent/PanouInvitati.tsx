@@ -2,10 +2,10 @@
 // Invitații ședinței: oameni fără cont care văd doar traducerea live, fiecare în limba aleasă de el.
 // Gazda le scrie adresele de email, iar pagina îi deschide Outlook cu invitația gata scrisă (linkul și
 // câte un rând în română, engleză și turcă); sau copiază linkul și îl dă cum vrea (chatul ședinței, un
-// mesaj). Cine are linkul intră cu un nume (opțional) și își alege limba; ce aleg ei nu schimbă ce vede
-// gazda și invers. Linkul ține cât ține ședința: „Link nou” îi scoate pe cei intrați cu cel vechi,
-// „Oprește” îl închide, iar la încheiere dispare. Despre invitați nu se păstrează nimic după ședință,
-// iar adresele de email nu ajung deloc la server.
+// mesaj). Cine are linkul intră cu un nume (opțional) și își alege limba, sau două, în coloane
+// alăturate; ce aleg ei nu schimbă ce vede gazda și invers. Linkul ține cât ține ședința: „Link nou”
+// îi scoate pe cei intrați cu cel vechi, „Oprește” îl închide, iar la încheiere dispare. Despre
+// invitați nu se păstrează nimic după ședință, iar adresele de email nu ajung deloc la server.
 import { useState } from "react";
 import { api } from "@/lib/asistent/api";
 import type { FluxInvitati } from "@/lib/asistent/invitati";
@@ -20,6 +20,11 @@ const PRET_FLUX_ORA = 0.18;
 export function adresaLink(sid: string, link: LinkInvitati): string {
   const origine = typeof window === "undefined" ? "" : window.location.origin;
   return `${origine}/live#s=${encodeURIComponent(sid)}&c=${encodeURIComponent(link.cod)}`;
+}
+
+/** Limbile în care citește un invitat: una, sau două când urmărește două coloane. */
+function limbiInvitat(i: Invitat): string[] {
+  return i.limbi?.length ? i.limbi : i.limba ? [i.limba] : [];
 }
 
 /** „o adresă”, „2 adrese”, „20 de adrese” */
@@ -127,8 +132,9 @@ export default function PanouInvitati({
         <div>
           <h3 className="text-sm font-bold text-[#18257f]">Invitați · doar traducerea live</h3>
           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-            Cine are linkul intră fără cont, își scrie numele și își alege limba (Türkçe, English, Română). Nu vede
-            asistentul, agenda sau minuta. Linkul ține cât ține ședința; după încheiere nu mai deschide nimic.
+            Cine are linkul intră fără cont, își scrie numele și își alege limba (Türkçe, English, Română), sau două
+            limbi, în coloane alăturate. Nu vede asistentul, agenda sau minuta. Linkul ține cât ține ședința; după
+            încheiere nu mai deschide nimic.
           </p>
         </div>
         <button type="button" onClick={onInchide} className="text-slate-400 hover:text-slate-700 text-sm" aria-label="Închide">
@@ -251,8 +257,12 @@ export default function PanouInvitati({
                 <span className="min-w-0 flex-1 truncate text-slate-700">{i.nume}</span>
                 {!i.conectat ? (
                   <span className="text-[10.5px] text-slate-400">deconectat</span>
-                ) : i.limba ? (
-                  <Eticheta ton="verde">{NUME_LIMBA[i.limba] ?? i.limba}</Eticheta>
+                ) : limbiInvitat(i).length ? (
+                  limbiInvitat(i).map((l) => (
+                    <Eticheta key={l} ton="verde">
+                      {NUME_LIMBA[l] ?? l}
+                    </Eticheta>
+                  ))
                 ) : (
                   <span className="text-[10.5px] text-slate-400">își alege limba</span>
                 )}
