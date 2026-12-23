@@ -4,7 +4,7 @@
 //  - la finalizarea și la ștergerea ședinței (api.ts);
 //  - la deschiderea listei de ședințe, pentru ce nu mai e în curs pentru contul de acum (curataVoci);
 //  - după PASTRARE_MS (nu se mai citesc și se șterg la prima deschidere a bazei);
-//  - la ieșirea din cont, toate (stergeToateVocile).
+//  - la ieșirea din cont, toate (stergeToateVocile); celelalte file deschise nu le mai scriu.
 import type { DepozitVoci, IntrareVoce } from "./voci";
 
 const BAZA = "asistent-minuta-voci";
@@ -26,8 +26,8 @@ export function deSters(lista: Cheie[], acum: number, pastreaza?: (sid: string) 
 }
 
 let deschisa: Promise<IDBDatabase> | null = null;
-/** După ieșirea din cont, pagina nu mai folosește baza (până la încărcarea următoare): ce se termină după
- *  ieșire (o ștergere de ședință, o replică încheiată) n-o mai poate recrea. */
+/** După ieșirea din cont, din fila asta sau din alta, pagina nu mai folosește baza (până la încărcarea
+ *  următoare): ce se termină după ieșire (o ștergere de ședință, o replică încheiată) n-o mai poate recrea. */
 let stinsa = false;
 
 function baza(): Promise<IDBDatabase> {
@@ -41,8 +41,10 @@ function baza(): Promise<IDBDatabase> {
       };
       cerere.onsuccess = () => {
         const db = cerere.result;
-        // altă filă șterge baza (ieșirea din cont): conexiunea de aici nu o mai ține pe loc
-        db.onversionchange = () => {
+        // altă filă șterge baza (ieșirea din cont): conexiunea de aici nu o mai ține pe loc și nici nu
+        // o mai recreează, de exemplu cu o replică încheiată cât ședința din fila asta merge mai departe
+        db.onversionchange = (e) => {
+          if (e.newVersion === null) stinsa = true;
           db.close();
           if (deschisa === p) deschisa = null;
         };
