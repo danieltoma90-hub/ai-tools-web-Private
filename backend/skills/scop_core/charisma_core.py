@@ -237,9 +237,8 @@ SECTIUNI: list[Sectiune] = [
                  "creanțe și datorii în valută."),
             Flux("C5", "TVA la încasare: actualizare parteneri în scopuri de TVA (ANAF) / exigibilitate facturi și plăți",
                  "Verificarea încadrării partenerilor în regimul de TVA la încasare și operarea, "
-                 "în aplicația TVA la încasare (extensie a sistemului Charisma), a celor trei "
-                 "documente de exigibilitate TVA — facturi, încasări/plăți și facturi peste 90 "
-                 "de zile — potrivit O.G. nr. 15/2012."),
+                 "în aplicația TVA la încasare (extensie a sistemului Charisma), a celor două "
+                 "documente de exigibilitate TVA — facturi și încasări sau plăți."),
             Flux("C6", "Declarații: D300 / D390 / D394 / D406 (SAF-T) / Intrastat",
                  "Generarea declarațiilor fiscale din rulajele perioadei, cu export în formatul "
                  "cerut de ANAF: decontul de TVA (D300), declarația recapitulativă VIES (D390), "
@@ -285,7 +284,6 @@ SECTIUNI: list[Sectiune] = [
             "Toate tipurile de documente bancare (OP, chitanță, bon fiscal, CEC, bilet la ordin, card), fiecare cu tratamentul propriu.",
             "Gestiunea avansurilor plătite / încasate, cu închidere automată a avansurilor cu facturile ulterioare.",
             "Managementul deconturilor cu angajații.",
-            "Generarea automată a plăților scadente în formatul solicitat de bănci; preluarea automată a cursului valutar BNR.",
             "Rapoarte legale și uzuale: registre de bancă și de casă, facturi neînchise, balanțe de parteneri pe vechime, legături factură–plată, avansuri neînchise.",
         ],
         fluxuri=[
