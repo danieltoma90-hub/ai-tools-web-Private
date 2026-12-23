@@ -923,7 +923,7 @@ export default function Sedinta(p: Props) {
       await trimiteTot();
       setIncheiere("Pornesc transcrierea finală…");
       const { job_id } = await api.incheie(sid);
-      // fragmentele de voce ale vorbitorilor nu mai trebuie: nu rămân nici în pagină, nici în browser
+      // fragmentele de voce ale vorbitorilor nu mai trebuie nici în pagină (din browser le-a șters api.incheie)
       void recunoastere().banca.sterge();
       p.onIncheiat(job_id);
     } catch (e) {

@@ -2,6 +2,7 @@
 import { pollJob, type JobStatus } from "@/lib/poll";
 import { idFila } from "./fila";
 import { corpPlecare, type LotPlecare } from "./plecare";
+import { stergeVoci } from "./vociIdb";
 import type {
   Comparatie,
   DocContext,
@@ -113,7 +114,12 @@ export const api = {
     sid: string,
     corp: { subiect?: string; setari?: Partial<Setari>; agenda?: (string | Partial<SubiectAgenda>)[]; context?: DocContext[] }
   ) => cere<Sesiune>(`/sesiuni/${sid}`, json("PATCH", corp)),
-  sterge: (sid: string) => cere<{ sters: boolean }>(`/sesiuni/${sid}`, { method: "DELETE" }),
+  /** Ștergerea ședinței; fragmentele ei de voce din browserul ăsta (vociIdb.ts) pleacă și ele. */
+  sterge: async (sid: string) => {
+    const r = await cere<{ sters: boolean }>(`/sesiuni/${sid}`, { method: "DELETE" });
+    await stergeVoci(sid);
+    return r;
+  },
 
   cautaContext: (sid: string, q = "") =>
     cere<{ rezultate: (DocContext & { scor: number })[] }>(`/sesiuni/${sid}/context/cauta?q=${encodeURIComponent(q)}`),
@@ -145,7 +151,12 @@ export const api = {
   ) => cere<RaspunsLive>(cuFila(`/sesiuni/${sid}/live`), json("POST", lot)),
   intrebare: (sid: string, text: string, cu_manual: boolean) =>
     cere<{ id: string }>(`/sesiuni/${sid}/intrebare`, json("POST", { text, cu_manual })),
-  incheie: (sid: string) => cere<Job>(cuFila(`/sesiuni/${sid}/incheie`), { method: "POST" }),
+  /** Finalizarea (din ședință, din listă sau din „După ședință”): fragmentele de voce nu mai trebuie. */
+  incheie: async (sid: string) => {
+    const job = await cere<Job>(cuFila(`/sesiuni/${sid}/incheie`), { method: "POST" });
+    await stergeVoci(sid);
+    return job;
+  },
   /** Ședința oprită pentru moment (ciornă), după ce pagina a oprit sunetul și a trimis ultimele fraze. */
   ciorna: (sid: string, timp_ms: number) => cere<StareScurta>(cuFila(`/sesiuni/${sid}/ciorna`), json("POST", { timp_ms })),
   /** La închiderea paginii (fila, reîncărcarea): ultimul lot și ciorna, într-o singură cerere care pleacă

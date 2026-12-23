@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, asteaptaJob, urca } from "@/lib/asistent/api";
 import { Captura, type RezultatCaptare } from "@/lib/asistent/audio";
 import { convertesteLaOpus, esteVtt, mb, MAX_FISIER_CONVERTIT } from "@/lib/asistent/inregistrare";
+import { curataVoci } from "@/lib/asistent/vociIdb";
 import {
   LIMBI,
   NUME_LIMBA,
@@ -63,6 +64,9 @@ function Start({ stare, onSesiune, onDeschide, onReincarcaStare }: Props) {
         setLista(r.sesiuni);
         setParteneri(r.parteneri);
         setAudioTotal(r.audio_total_bytes);
+        // fragmentele de voce din browser rămân doar pentru ședințele mele încă în curs (vociIdb.ts)
+        const inCurs = new Set(r.sesiuni.filter((s) => s.stare === "live" || s.stare === "ciorna").map((s) => s.id));
+        void curataVoci((sid) => inCurs.has(sid));
       })
       .catch((e) => setEroare(e.message));
   }, []);
