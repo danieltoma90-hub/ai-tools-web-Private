@@ -136,9 +136,29 @@ export type Anunturi = {
   /** O bucată din înregistrare a fost refuzată de server și după reîncercări (ora ei din ședință). */
   bucataPierduta: (ms: number) => void;
   /** Înregistrarea nu poate urca acum (fără rețea sau cu serverul căzut): `true` la prima bucată care
-   *  așteaptă, `false` când a urcat; bucățile rămân în pagină și urcă singure când revine conexiunea. */
+   *  așteaptă, `false` când a urcat; bucățile rămân pe disc și urcă singure când revine conexiunea. */
   incarcare: (blocata: boolean) => void;
+  /** Câte bucăți rămase de la o pagină de dinainte a ședinței mai sunt de urcat (0 la sfârșit). */
+  ramase: (n: number) => void;
   eroare: (mesaj: string) => void;
+};
+
+/** O bucată de înregistrare scrisă pe disc (bucatiIdb.ts) și încă neurcată. */
+export type BucataPastrata = {
+  r: number;
+  parte: number;
+  /** Începutul rulării, în ora ședinței. */
+  start_ms: number;
+  bucata: Blob;
+  /** Fila care a înregistrat-o: rularea e a ei pe server. */
+  fila: string;
+};
+
+/** Bucățile înregistrării se scriu pe disc înainte să urce și se șterg de acolo după: o pagină închisă,
+ *  reîncărcată fără internet sau un calculator oprit brusc nu le mai pierd (vezi urcaRamase). */
+export type DepozitBucati = {
+  pastreaza: (b: Omit<BucataPastrata, "fila">) => Promise<void>;
+  uita: (r: number, parte: number) => Promise<void>;
 };
 
 export type DepsMotor = {
@@ -148,7 +168,9 @@ export type DepsMotor = {
   fabrici: Fabrici;
   cheie: (limba?: string) => Promise<CheieSoniox>;
   bilet: () => Promise<string>;
-  incarcaBucata: (r: number, parte: number, bucata: Blob, startMs: number) => Promise<void>;
+  /** `fila`: doar pentru o bucată rămasă de la altă pagină, fila care a înregistrat-o. */
+  incarcaBucata: (r: number, parte: number, bucata: Blob, startMs: number, fila?: string) => Promise<void>;
+  bucati?: DepozitBucati;
   /** Din pagină: capătul ultimei fraze, ultimul număr de frază, un cod nou de vorbitor etc. */
   capatSegmente: () => number;
   ultimulN: () => number;
@@ -202,6 +224,9 @@ export class MotorSedinta {
   readonly rulari: { r: number; start_ms: number }[];
   private rulare = { r: 0, parte: 0, start: 0, bucati: [] as Blob[] };
   private upload: Promise<void> = Promise.resolve();
+  /** Bucățile rămase pe disc deja puse la urcat (`r|parte`): o citire nouă a discului nu le mai pune o dată. */
+  private readonly ramaseLuate = new Set<string>();
+  private ramaseDeUrcat = 0;
   private soniox: { live: number; traducere: number; invitati: number };
 
   private limba: string;
@@ -287,6 +312,29 @@ export class MotorSedinta {
 
   /** Se împlinește când au urcat (sau s-au abandonat) toate bucățile înregistrării de până acum. */
   asteaptaIncarcarea(): Promise<void> {
+    return this.upload;
+  }
+
+  /**
+   * Bucățile rămase pe disc de la o pagină de dinainte a ședinței (închisă cât încă urcau, reîncărcată
+   * fără internet, un calculator oprit brusc): urcă în rândul celorlalte, în rularea filei care le-a
+   * înregistrat, apoi pleacă de pe disc. Rulările lor se știu de acum, ca o rulare nouă din pagina asta
+   * să vină după ele (altfel ar lua același număr și le-ar acoperi pe server). Discul se recitește la
+   * reluare și la finalizare: o bucată găsită din nou nu mai urcă a doua oară.
+   */
+  urcaRamase(lista: BucataPastrata[]): Promise<void> {
+    for (const b of lista) if (!this.rulari.some((y) => y.r === b.r)) this.rulari.push({ r: b.r, start_ms: b.start_ms });
+    this.rulari.sort((a, b) => a.r - b.r);
+    const noi = lista.filter((b) => !this.ramaseLuate.has(`${b.r}|${b.parte}`));
+    if (!noi.length) return this.upload;
+    this.ramaseDeUrcat += noi.length;
+    this.d.la.ramase(this.ramaseDeUrcat);
+    for (const b of noi) {
+      this.ramaseLuate.add(`${b.r}|${b.parte}`);
+      void this.pune({ r: b.r, parte: b.parte, start: b.start_ms, bucata: b.bucata, fila: b.fila }, Promise.resolve()).then(() =>
+        this.d.la.ramase(--this.ramaseDeUrcat)
+      );
+    }
     return this.upload;
   }
 
@@ -598,32 +646,10 @@ export class MotorSedinta {
     captura.pornesteInregistrarea(BUCATA_MS, (bucata) => {
       rulare.bucati.push(bucata);
       const parte = rulare.parte++;
-      this.upload = this.upload.then(async () => {
-        // fără rețea, bucata stă în pagină și se reîncearcă până urcă (bucățile de după așteaptă după
-        // ea, în ordine); doar o bucată refuzată de server se abandonează, ca oprirea să nu aștepte la
-        // nesfârșit
-        let refuzuri = 0;
-        let blocata = false;
-        for (let incercare = 0; ; incercare++) {
-          try {
-            await this.d.incarcaBucata(rulare.r, parte, bucata, rulare.start);
-            if (blocata) this.d.la.incarcare(false);
-            return;
-          } catch (e) {
-            if (refuzata(e)) {
-              if (++refuzuri >= INCERCARI_INCARCARE) {
-                if (blocata) this.d.la.incarcare(false);
-                this.d.la.bucataPierduta(rulare.start + parte * BUCATA_MS);
-                return;
-              }
-            } else if (!blocata) {
-              blocata = true;
-              this.d.la.incarcare(true);
-            }
-            await this.asteapta(Math.min(RAGAZ_INCARCARE_MAX_MS, 2000 * (incercare + 1)));
-          }
-        }
-      });
+      // pe disc întâi: dacă pagina se închide sau calculatorul se oprește înainte să urce, pagina
+      // următoare a ședinței o găsește acolo (urcaRamase); fără disc, urcă oricum
+      const pastrata = (this.d.bucati?.pastreaza({ r: rulare.r, parte, start_ms: rulare.start, bucata }) ?? Promise.resolve()).catch(() => {});
+      void this.pune({ r: rulare.r, parte, start: rulare.start, bucata }, pastrata);
     });
     // o rulare nouă își are propriul ceas de 2 ore: o rotire cerută înainte (de exemplu în pauză) nu
     // mai are rost
@@ -633,6 +659,42 @@ export class MotorSedinta {
       this.rotireCeruta = true;
       void this.reconciliaza();
     }, ROTIRE_MS);
+  }
+
+  /**
+   * O bucată la rând de urcat, după celelalte. Fără rețea (sau cu serverul căzut) se reîncearcă până
+   * urcă, iar bucățile de după așteaptă după ea, în ordine; doar o bucată refuzată de server se
+   * abandonează, ca oprirea să nu aștepte la nesfârșit. Urcată sau refuzată de tot, pleacă de pe disc,
+   * după ce scrierea ei (`pastrata`) s-a terminat; rândul nu așteaptă discul.
+   */
+  private pune(b: { r: number; parte: number; start: number; bucata: Blob; fila?: string }, pastrata: Promise<void>): Promise<void> {
+    this.upload = this.upload.then(async () => {
+      let refuzuri = 0;
+      let blocata = false;
+      for (let incercare = 0; ; incercare++) {
+        try {
+          await this.d.incarcaBucata(b.r, b.parte, b.bucata, b.start, b.fila);
+          if (blocata) this.d.la.incarcare(false);
+          break;
+        } catch (e) {
+          if (refuzata(e)) {
+            if (++refuzuri >= INCERCARI_INCARCARE) {
+              if (blocata) this.d.la.incarcare(false);
+              this.d.la.bucataPierduta(b.start + b.parte * BUCATA_MS);
+              break;
+            }
+          } else if (!blocata) {
+            blocata = true;
+            this.d.la.incarcare(true);
+          }
+          await this.asteapta(Math.min(RAGAZ_INCARCARE_MAX_MS, 2000 * (incercare + 1)));
+        }
+      }
+      // o scriere care nu se mai termină (în unele browsere IndexedDB rămâne agățat) nu ține pe loc
+      // bucățile de după și nici oprirea
+      void pastrata.then(() => this.d.bucati?.uita(b.r, b.parte)).catch(() => {});
+    });
+    return this.upload;
   }
 
   private hints(): string[] {

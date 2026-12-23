@@ -2,6 +2,7 @@
 import { pollJob, type JobStatus } from "@/lib/poll";
 import { idFila } from "./fila";
 import { corpPlecare, type LotPlecare } from "./plecare";
+import { stergeBucati } from "./bucatiIdb";
 import { stergeVoci } from "./vociIdb";
 import type {
   Comparatie,
@@ -125,10 +126,11 @@ export const api = {
     sid: string,
     corp: { subiect?: string; setari?: Partial<Setari>; agenda?: (string | Partial<SubiectAgenda>)[]; context?: DocContext[] }
   ) => cere<Sesiune>(`/sesiuni/${sid}`, json("PATCH", corp)),
-  /** Ștergerea ședinței; fragmentele ei de voce din browserul ăsta (vociIdb.ts) pleacă și ele. */
+  /** Ștergerea ședinței; fragmentele ei de voce (vociIdb.ts) și bucățile de înregistrare rămase pe disc
+   *  (bucatiIdb.ts) din browserul ăsta pleacă și ele. */
   sterge: async (sid: string) => {
     const r = await cere<{ sters: boolean }>(`/sesiuni/${sid}`, { method: "DELETE" });
-    await stergeVoci(sid);
+    await Promise.all([stergeVoci(sid), stergeBucati(sid)]);
     return r;
   },
 
@@ -145,8 +147,9 @@ export const api = {
       cuFila(`/sesiuni/${sid}/soniox${traducere ? `?traducere=${traducere}` : ""}`),
       { method: "POST" }
     ),
-  semneazaAudio: (sid: string, r: number, parte: number, bytes: number, start_ms: number) =>
-    cere<Semnat>(cuFila(`/sesiuni/${sid}/audio/semnat`), json("POST", { r, parte, bytes, start_ms })),
+  /** `fila`: doar pentru o bucată rămasă pe disc de la altă pagină, fila care a înregistrat-o. */
+  semneazaAudio: (sid: string, r: number, parte: number, bytes: number, start_ms: number, fila?: string) =>
+    cere<Semnat>(cuFila(`/sesiuni/${sid}/audio/semnat`), json("POST", { r, parte, bytes, start_ms, ...(fila ? { fila } : {}) })),
   audioUrls: (sid: string, r: number) => cere<{ urls: string[] }>(`/sesiuni/${sid}/audio/${r}`),
   live: (
     sid: string,
@@ -162,10 +165,11 @@ export const api = {
   ) => cere<RaspunsLive>(cuFila(`/sesiuni/${sid}/live`), json("POST", lot)),
   intrebare: (sid: string, text: string, cu_manual: boolean) =>
     cere<{ id: string }>(`/sesiuni/${sid}/intrebare`, json("POST", { text, cu_manual })),
-  /** Finalizarea (din ședință, din listă sau din „După ședință”): fragmentele de voce nu mai trebuie. */
+  /** Finalizarea (din ședință, din listă sau din „După ședință”): fragmentele de voce și bucățile rămase
+   *  pe disc nu mai trebuie (din ședință, finalizarea așteaptă întâi să urce tot). */
   incheie: async (sid: string) => {
     const job = await cere<Job>(cuFila(`/sesiuni/${sid}/incheie`), { method: "POST" });
-    await stergeVoci(sid);
+    await Promise.all([stergeVoci(sid), stergeBucati(sid)]);
     return job;
   },
   /** Ședința oprită pentru moment (ciornă), după ce pagina a oprit sunetul și a trimis ultimele fraze. */

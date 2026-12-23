@@ -12,6 +12,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, urca } from "@/lib/asistent/api";
 import { Captura, Redare, type RezultatCaptare } from "@/lib/asistent/audio";
+import { bucatiRamase, pastreazaBucata, uitaBucata } from "@/lib/asistent/bucatiIdb";
+import { idFila } from "@/lib/asistent/fila";
 import { FireInvitati, type FluxInvitati } from "@/lib/asistent/invitati";
 import { MotorSedinta, type Dorit, type StareMotor } from "@/lib/asistent/motor";
 import { Recunoastere } from "@/lib/asistent/recunoastere";
@@ -119,8 +121,10 @@ export default function Sedinta(p: Props) {
   const [focus, setFocus] = useState<number | null>(null);
   const [evidentiat, setEvidentiat] = useState<string | null>(null);
   const [server, setServer] = useState("");
-  /** Înregistrarea nu poate urca acum (fără rețea): bucățile așteaptă în pagină. */
+  /** Înregistrarea nu poate urca acum (fără rețea): bucățile așteaptă pe disc. */
   const [incarcareBlocata, setIncarcareBlocata] = useState(false);
+  /** Bucăți rămase pe disc de la o pagină de dinainte, încă de urcat. */
+  const [ramase, setRamase] = useState(0);
   const [niveluri, setNiveluri] = useState({ mic: 0, online: 0 });
   const [surseActive, setSurseActive] = useState(p.rezultatCaptura ?? { microfon: false, online: false, avertizari: [] });
   const [incheiere, setIncheiere] = useState("");
@@ -231,9 +235,14 @@ export default function Sedinta(p: Props) {
             return k;
           }),
         bilet: () => api.biletGazda(sid).then((b) => b.bilet),
-        incarcaBucata: async (nr, parte, bucata, start) => {
-          const semnat = await api.semneazaAudio(sid, nr, parte, bucata.size, start);
+        incarcaBucata: async (nr, parte, bucata, start, fila) => {
+          const semnat = await api.semneazaAudio(sid, nr, parte, bucata.size, start, fila);
           await urca(semnat, bucata, "audio/webm");
+        },
+        // pe disc până urcă, cu fila care le-a înregistrat (rularea e a ei pe server)
+        bucati: {
+          pastreaza: (b) => pastreazaBucata(sid, { ...b, fila: idFila() }),
+          uita: (nr, parte) => uitaBucata(sid, nr, parte),
         },
         capatSegmente: () => r.current.segmente.reduce((m, s) => Math.max(m, s.end), 0),
         ultimulN: () => r.current.segmente.reduce((m, s) => Math.max(m, s.n), 0),
@@ -282,6 +291,7 @@ export default function Sedinta(p: Props) {
           eveniment: (tip) => laEveniment.current(tip),
           bucataPierduta: (ms) => setAvertizari((a) => [...a, `O bucată din înregistrare (${hms(ms)}) nu s-a încărcat.`]),
           incarcare: setIncarcareBlocata,
+          ramase: setRamase,
           eroare: (mesaj) => setStareFlux({ stare: "eroare", mesaj }),
         },
       },
@@ -303,6 +313,21 @@ export default function Sedinta(p: Props) {
     return motorRef.current;
   }, [sid, amLocul, recunoastere]);
   const [asistentActiv, setAsistentActiv] = useState(s0.setari.asistent_activ !== false);
+
+  // Bucățile rămase pe disc de la o pagină de dinainte a ședinței (închisă cât încă urcau, reîncărcată
+  // fără internet, un calculator oprit brusc) urcă de aici, fără niciun clic. Discul se recitește la
+  // pornirea înregistrării (aduceLaZi), ca rularea nouă să vină după rulările lor, și la finalizare, care
+  // altfel le-ar șterge neurcate: o filă închisă între timp își lasă acolo bucățile.
+  const urcaRamase = useCallback(async () => {
+    const lista = await bucatiRamase(sid).catch(() => []);
+    if (lista.length) void motor().urcaRamase(lista);
+  }, [sid, motor]);
+  const ramaseCerute = useRef(false);
+  useEffect(() => {
+    if (p.mod !== "live" || ramaseCerute.current) return;
+    ramaseCerute.current = true;
+    void urcaRamase();
+  }, [p.mod, urcaRamase]);
 
   const timp = useCallback(() => (p.mod === "reda" ? r.current.virtual : motor().timp()), [p.mod, motor]);
 
@@ -715,6 +740,7 @@ export default function Sedinta(p: Props) {
    *  filă care doar citește nu le primește), ca frazele și rularea ei nouă să vină după ele. Altfel
    *  frazele noi ar primi numere pe care serverul le are deja și s-ar pierde. */
   const aduceLaZi = useCallback(async () => {
+    await urcaRamase();
     const ses = await api.sesiune(sid);
     const x = r.current;
     const stiute = new Set(x.segmente.map((s) => s.n));
@@ -729,7 +755,7 @@ export default function Sedinta(p: Props) {
     }
     x.ack = ses.segmente.reduce((m, s) => Math.max(m, s.n), x.ack);
     motor().cunoasteSedinta({ rulari: ses.audio.rulari, durata_ms: ses.durata_ms });
-  }, [sid, motor]);
+  }, [sid, motor, urcaRamase]);
 
   /** După o reîncărcare: sunetul pornește pe o captură nouă (browserul cere partajarea ecranului doar
    *  imediat după clic). Un al doilea clic, cât pornește primul, nu mai pornește nimic. */
@@ -921,6 +947,8 @@ export default function Sedinta(p: Props) {
       setIncheiere("Opresc înregistrarea…");
       await motor().opreste();
       setIncheiere("Termin de încărcat înregistrarea…");
+      // finalizarea șterge bucățile de pe disc: întâi urcă ce au lăsat acolo filele închise între timp
+      await urcaRamase();
       await motor().asteaptaIncarcarea();
       setIncheiere("Trimit ultimele fraze…");
       await trimiteTot();
@@ -934,7 +962,7 @@ export default function Sedinta(p: Props) {
       setIncheiere("");
       setServer(e instanceof Error ? e.message : "Finalizarea a eșuat; reîncearcă.");
     }
-  }, [sid, motor, trimiteTot, p, recunoastere]);
+  }, [sid, motor, trimiteTot, p, recunoastere, urcaRamase]);
 
   // scurtăturile: 1–9 subiectul, M momentul, L limba propusă
   const propunereLimba = useMemo(() => sugestieLimba(segmente, limba, ceas), [segmente, limba, ceas]);
@@ -1177,10 +1205,15 @@ export default function Sedinta(p: Props) {
       )}
       {stareFlux.stare === "oprit" && stareFlux.mesaj && <Mesaj ton="ok">{stareFlux.mesaj} Apasă „Finalizează ședința” pentru minută.</Mesaj>}
       {server && <Mesaj ton="atentie">Serverul nu răspunde ({server}). Transcrierea continuă; frazele se trimit când revine.</Mesaj>}
+      {ramase > 0 && (
+        <Mesaj>
+          Urc înregistrarea rămasă pe calculator de data trecută ({ramase === 1 ? "o bucată" : `${ramase} bucăți`} de câte cel mult 30 s)…
+        </Mesaj>
+      )}
       {incarcareBlocata && (
         <Mesaj ton="atentie">
-          Înregistrarea nu poate urca acum (fără conexiune). Bucățile rămân în pagină și urcă singure când revine internetul: nu
-          închide pagina până atunci.
+          Înregistrarea nu poate urca acum (fără conexiune). Bucățile se păstrează pe calculator și urcă singure când revine
+          internetul; dacă închizi pagina, urcă la următoarea deschidere a ședinței.
         </Mesaj>
       )}
       {avertizari.map((a, i) => (

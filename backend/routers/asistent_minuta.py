@@ -390,29 +390,47 @@ class AudioIn(BaseModel):
     parte: int = Field(ge=0, le=99999)
     bytes: int = 0
     start_ms: int = 0
+    # o bucată rămasă pe disc de la o pagină închisă sau oprită brusc, urcată acum de pagina următoare:
+    # id-ul filei care a înregistrat-o (rularea e a aceleia)
+    fila: str = Field(default="", max_length=100)
 
 
 @router.post("/sesiuni/{sid}/audio/semnat")
 async def semneaza_audio(sid: str, req: AudioIn, motor: str = "", user=Depends(cere)):
     s = await _ses(user, sid)
-    if s["stare"] != "live":
+    ramasa = bool(req.fila)
+    # o bucată rămasă urcă și după ce ședința a fost oprită pentru moment (ciorna a plecat la închiderea
+    # paginii, cu bucata încă neurcată)
+    if s["stare"] != "live" and not (ramasa and s["stare"] == "ciorna"):
         raise HTTPException(status_code=409, detail="Ședința nu e pornită.")
+    fila = req.fila or motor
     rulare = next((x for x in s["audio"]["rulari"] if x["r"] == req.r), None)
     if rulare is None:
         # o rulare nouă doar din fila care înregistrează; bucățile unei rulări începute se primesc și
         # după o preluare, ca sunetul de dinaintea ei să nu se piardă
-        _doar_fila_care_inregistreaza(s, motor)
+        if not ramasa:
+            _doar_fila_care_inregistreaza(s, motor)
+        elif ses.motor_altul(s, motor) and ses.motor_altul(s, req.fila):
+            # rularea unei bucăți rămase, doar cât nu înregistrează o a treia filă: aceea poate alege
+            # același număr, iar bucățile ei ar fi refuzate
+            raise HTTPException(status_code=409, detail=ALTA_FILA)
         rulare = {"r": req.r, "start_ms": max(0, req.start_ms), "parti": 0, "bytes": 0}
-        if motor:
-            rulare["fila"] = motor
+        if fila:
+            rulare["fila"] = fila
         s["audio"]["rulari"].append(rulare)
-    elif motor and rulare.get("fila", motor) != motor:
+    elif fila and rulare.get("fila", fila) != fila:
         # același număr ales de două file (rularea celeilalte nu urcase încă nimic): bucățile uneia
         # le-ar acoperi pe ale celeilalte
         raise HTTPException(status_code=409, detail=ALTA_FILA)
+    # o bucată semnată din nou (o reîncercare, o bucată rămasă care urcase deja) e același fișier
+    if req.parte >= rulare["parti"]:
+        rulare["bytes"] += max(0, req.bytes)
     rulare["parti"] = max(rulare["parti"], req.parte + 1)
-    rulare["bytes"] += max(0, req.bytes)
     ses.schimbat(s)
+    # în ciornă pagina se sincronizează rar: rularea bucății rămase se scrie pe loc, ca o repornire a
+    # serverului înainte de finalizare să n-o piardă (bucata e în depozit, dar finalizarea n-ar ști de ea)
+    if s["stare"] != "live":
+        await ses.salveaza(s, fortat=True)
     cale = f"{depozit.cale_sesiune(s['email'], sid)}/audio/r{req.r}-{req.parte:05d}.webm"
     return await asyncio.to_thread(depozit.url_incarcare, cale)
 

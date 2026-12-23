@@ -551,6 +551,78 @@ async def test_bucatile_unei_rulari_raman_ale_filei_ei(client, utilizator, depoz
     assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", json={"r": 2, "parte": 1, "bytes": 1})).status_code == 200
 
 
+# ── bucățile rămase pe disc: o pagină închisă sau oprită brusc își lasă în browser bucățile neurcate,
+#    iar pagina următoare le urcă, cu id-ul filei care le-a înregistrat (`fila`) ──
+
+async def test_bucatile_ramase_urca_si_din_ciorna(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """Fila A a înregistrat rularea 1 și s-a închis cu bucata 1 neurcată, iar ciorna a ajuns la server.
+    Pagina următoare (fila C) urcă bucata rămasă în rularea lui A, deși ședința e în ciornă, iar o
+    rulare a lui A pe care serverul n-a văzut-o încă se face acum. Fără `fila`, ciorna refuză ca înainte."""
+    sid = await _sesiune_live(client)
+    A, C = {"motor": "A"}, {"motor": "C"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=A, json={"r": 1, "parte": 0, "bytes": 3})).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params=A, json={"timp_ms": 60000})).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=C, json={"r": 1, "parte": 1, "bytes": 4})).status_code == 409
+    r = await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=C, json={"r": 1, "parte": 1, "bytes": 4, "fila": "A"})
+    assert r.status_code == 200 and r.json()["cale"].endswith("/audio/r1-00001.webm")
+    r = await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=C, json={"r": 2, "parte": 0, "bytes": 5, "start_ms": 45000, "fila": "A"})
+    assert r.status_code == 200
+    s = ses._sesiuni[sid]
+    rulari = {x["r"]: x for x in s["audio"]["rulari"]}
+    assert (rulari[1]["parti"], rulari[1]["bytes"], rulari[1]["fila"]) == (2, 7, "A")
+    assert (rulari[2]["start_ms"], rulari[2]["fila"]) == (45000, "A")
+    assert s["stare"] == "ciorna"
+
+
+async def test_bucata_ramasa_din_ciorna_se_scrie_pe_loc(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """În ciornă pagina se sincronizează doar o dată pe minut: rularea unei bucăți rămase se scrie pe
+    loc, ca o repornire a serverului (Render) să n-o piardă înainte de finalizare."""
+    sid = await _sesiune_live(client)
+    A, C = {"motor": "A"}, {"motor": "C"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    assert (await client.post(f"{P}/sesiuni/{sid}/ciorna", params=A, json={"timp_ms": 40000})).status_code == 200
+    r = await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=C, json={"r": 1, "parte": 0, "bytes": 4, "fila": "A"})
+    assert r.status_code == 200
+    ses._sesiuni.clear(), ses._segmente.clear(), ses._rt.clear()
+    s = (await client.get(f"{P}/sesiuni/{sid}")).json()
+    assert s["stare"] == "ciorna"
+    assert [(x["r"], x["parti"], x["bytes"]) for x in s["audio"]["rulari"]] == [(1, 1, 4)]
+
+
+async def test_bucatile_ramase_nu_trec_peste_alta_fila(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """O bucată rămasă intră doar în rularea filei care a înregistrat-o. O rulare nouă pentru ea se face
+    doar dacă nu înregistrează acum o a treia filă: aceea poate alege același număr, iar bucățile ei
+    ar fi refuzate."""
+    sid = await _sesiune_live(client)
+    A, B, C = {"motor": "A"}, {"motor": "B"}, {"motor": "C"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=B)
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=B, json={"r": 1, "parte": 0, "bytes": 3})).status_code == 200
+    r = await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=C, json={"r": 1, "parte": 1, "bytes": 4, "fila": "A"})
+    assert r.status_code == 409 and "altă filă" in r.json()["detail"]
+    # B înregistrează: rularea nouă a lui A nu se face nici din C, nici din A
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=C, json={"r": 2, "parte": 0, "bytes": 4, "fila": "A"})).status_code == 409
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=A, json={"r": 2, "parte": 0, "bytes": 4, "fila": "A"})).status_code == 409
+    # B, fila care înregistrează, le poate urca ea: își numerotează rulările după cele rămase
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=B, json={"r": 2, "parte": 0, "bytes": 4, "fila": "A"})).status_code == 200
+    rulari = {x["r"]: x for x in ses._sesiuni[sid]["audio"]["rulari"]}
+    assert (rulari[1]["fila"], rulari[2]["fila"]) == ("B", "A")
+
+
+async def test_bucata_urcata_din_nou_nu_se_numara_de_doua_ori(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox):
+    """O bucată semnată a doua oară (o reîncercare după o cădere de rețea sau o bucată urcată, dar
+    rămasă pe disc fiindcă pagina s-a oprit înainte s-o șteargă) e același fișier: octeții ei se
+    numără o singură dată."""
+    sid = await _sesiune_live(client)
+    A, C = {"motor": "A"}, {"motor": "C"}
+    await client.post(f"{P}/sesiuni/{sid}/soniox", params=A)
+    for parte in (0, 1, 1):
+        assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=A, json={"r": 1, "parte": parte, "bytes": 10})).status_code == 200
+    assert (await client.post(f"{P}/sesiuni/{sid}/audio/semnat", params=C, json={"r": 1, "parte": 1, "bytes": 10, "fila": "A"})).status_code == 200
+    rulari = {x["r"]: x for x in ses._sesiuni[sid]["audio"]["rulari"]}
+    assert (rulari[1]["parti"], rulari[1]["bytes"]) == (2, 20)
+
+
 async def test_fila_disparuta_isi_pierde_locul(client, utilizator, depozit_memorie, claude_simulat, cheie_soniox, monkeypatch):
     """O filă care a înregistrat și a dispărut fără ciornă (închisă brusc, laptop oprit) nu mai ține
     locul după MOTOR_S: altă filă poate înregistra fără să preia."""

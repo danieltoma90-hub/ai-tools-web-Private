@@ -182,7 +182,9 @@ type Optiuni = {
   capturaAmanata?: boolean;
   baza?: number;
   soniox?: { live: number; traducere: number; invitati: number };
-  incarcare?: (r: number, parte: number) => Promise<void>;
+  incarcare?: (r: number, parte: number, fila?: string) => Promise<void>;
+  /** Scrierea pe disc a unei bucăți (implicit, pe loc). */
+  pastreaza?: () => Promise<void>;
   recunoastere?: LegaturaFlux;
 };
 
@@ -196,6 +198,12 @@ function scena(o: Optiuni = {}) {
   const erori: string[] = [];
   const pierdute: number[] = [];
   const incarcari: boolean[] = [];
+  /** Pașii unei bucăți: scrisă pe disc („disc+”), urcată („urcat”), ștearsă de pe disc („disc-”). */
+  const ordine: string[] = [];
+  const urcate: string[] = [];
+  const sterse: string[] = [];
+  const disc = new Set<string>();
+  const ramase: number[] = [];
   const stari: string[] = [];
   const rotiri: (() => void)[] = [];
   const chei: Amanat<CheieSoniox>[] = [];
@@ -235,8 +243,23 @@ function scena(o: Optiuni = {}) {
       return a.p;
     },
     bilet: async () => "bilet",
-    incarcaBucata: async (r, parte) => {
-      if (o.incarcare) await o.incarcare(r, parte);
+    incarcaBucata: async (r, parte, _bucata, _start, fila) => {
+      if (o.incarcare) await o.incarcare(r, parte, fila);
+      const b = `r${r}-${parte}${fila ? `@${fila}` : ""}`;
+      urcate.push(b);
+      ordine.push(`urcat ${b}`);
+    },
+    bucati: {
+      pastreaza: (b) => {
+        ordine.push(`disc+ r${b.r}-${b.parte}`);
+        disc.add(`r${b.r}-${b.parte}`);
+        return o.pastreaza ? o.pastreaza() : Promise.resolve();
+      },
+      uita: async (r, parte) => {
+        ordine.push(`disc- r${r}-${parte}`);
+        sterse.push(`r${r}-${parte}`);
+        disc.delete(`r${r}-${parte}`);
+      },
     },
     capatSegmente: () => 0,
     ultimulN: () => 0,
@@ -259,6 +282,7 @@ function scena(o: Optiuni = {}) {
       eveniment: (t) => evenimente.push(t),
       bucataPierduta: (ms) => pierdute.push(ms),
       incarcare: (blocata) => incarcari.push(blocata),
+      ramase: (n) => ramase.push(n),
       eroare: (m) => erori.push(m),
     },
     acum: () => ceas,
@@ -294,6 +318,11 @@ function scena(o: Optiuni = {}) {
     erori,
     pierdute,
     incarcari,
+    ordine,
+    urcate,
+    sterse,
+    disc,
+    ramase,
     stari,
     rotiri,
     chei,
@@ -648,6 +677,129 @@ test("O bucată care nu urcă din lipsă de rețea (sau cu serverul căzut) se r
   assert.equal(incercari, 13, "a urcat la a 13-a încercare");
   assert.deepEqual(s.pierdute, [], "nicio bucată anunțată pierdută");
   assert.deepEqual(s.incarcari, [true, false], "pagina află că înregistrarea așteaptă conexiunea, apoi că a urcat");
+});
+
+test("Fiecare bucată se scrie pe disc înainte să urce și pleacă de acolo după ce a urcat sau după ce serverul a refuzat-o de tot", async () => {
+  const s = scena({
+    incarcare: async (_r, parte) => {
+      if (parte === 1) throw Object.assign(new Error("Ședința nu e pornită."), { status: 409 });
+    },
+  });
+  await s.motor.porneste({ captura: s.captura });
+  s.captura.bucata();
+  s.captura.bucata();
+  s.captura.bucata();
+  await s.motor.asteaptaIncarcarea();
+  assert.deepEqual(s.ordine, [
+    "disc+ r1-0",
+    "disc+ r1-1",
+    "disc+ r1-2",
+    "urcat r1-0",
+    "disc- r1-0",
+    "disc- r1-1",
+    "urcat r1-2",
+    "disc- r1-2",
+  ]);
+  assert.equal(s.disc.size, 0, "pe disc nu rămâne nimic");
+  assert.deepEqual(s.pierdute, [30_000]);
+});
+
+test("O bucată pleacă de pe disc abia după ce scrierea ei s-a terminat, chiar dacă a urcat mai repede", async () => {
+  const scriere = amanat();
+  const s = scena({ pastreaza: () => scriere.p });
+  await s.motor.porneste({ captura: s.captura });
+  s.captura.bucata();
+  await liniste();
+  assert.deepEqual(s.ordine, ["disc+ r1-0", "urcat r1-0"]);
+  scriere.ok();
+  await liniste();
+  assert.deepEqual(s.ordine, ["disc+ r1-0", "urcat r1-0", "disc- r1-0"]);
+});
+
+test("O scriere pe disc care nu se mai termină nu ține pe loc urcarea: bucățile de după urcă, iar oprirea nu așteaptă discul", async () => {
+  let scrieri = 0;
+  const s = scena({ pastreaza: () => (scrieri++ === 0 ? new Promise<void>(() => {}) : Promise.resolve()) });
+  await s.motor.porneste({ captura: s.captura });
+  s.captura.bucata();
+  s.captura.bucata();
+  const gata = await Promise.race([
+    s.motor.asteaptaIncarcarea().then(() => true),
+    new Promise<boolean>((ok) => setTimeout(() => ok(false), 200)),
+  ]);
+  assert.equal(gata, true, "urcarea s-a încheiat");
+  await liniste();
+  assert.deepEqual(s.urcate, ["r1-0", "r1-1"]);
+  assert.deepEqual(s.sterse, ["r1-1"], "pleacă de pe disc doar bucata a cărei scriere s-a terminat");
+});
+
+test("O bucată care nu se poate scrie pe disc (browser fără loc sau fără IndexedDB) urcă oricum, fără eroare în pagină", async () => {
+  const s = scena({ pastreaza: () => Promise.reject(new Error("QuotaExceededError")) });
+  await s.motor.porneste({ captura: s.captura });
+  s.captura.bucata();
+  s.captura.bucata();
+  await s.motor.asteaptaIncarcarea();
+  assert.deepEqual(s.urcate, ["r1-0", "r1-1"]);
+  assert.deepEqual(s.erori, []);
+  assert.deepEqual(s.pierdute, []);
+});
+
+test("Bucățile rămase de la o pagină de dinainte urcă în rularea filei care le-a înregistrat, apoi pleacă de pe disc; o rulare nouă vine după ele", async () => {
+  const s = scena();
+  void s.motor.urcaRamase([
+    { r: 1, parte: 1, start_ms: 0, bucata: new Blob(["a"]), fila: "A" },
+    { r: 2, parte: 0, start_ms: 45_000, bucata: new Blob(["b"]), fila: "A" },
+  ]);
+  await s.motor.porneste({ captura: s.captura });
+  s.captura.bucata();
+  await s.motor.asteaptaIncarcarea();
+  assert.deepEqual(s.urcate, ["r1-1@A", "r2-0@A", "r3-0"], "întâi cele rămase, cu fila lor; rularea nouă e a 3-a");
+  assert.deepEqual(s.sterse, ["r1-1", "r2-0", "r3-0"]);
+  assert.deepEqual(
+    s.motor.rulari.map((x) => [x.r, x.start_ms]),
+    [
+      [1, 0],
+      [2, 45_000],
+      [3, 0],
+    ]
+  );
+  assert.deepEqual(s.ramase, [2, 1, 0], "pagina vede câte mai sunt de urcat");
+});
+
+test("Bucățile rămase urmează aceeași regulă: fără rețea se reîncearcă până urcă, iar una refuzată de server se anunță pierdută și pleacă de pe disc", async () => {
+  let incercari = 0;
+  const s = scena({
+    incarcare: async (_r, parte) => {
+      if (parte === 0 && ++incercari <= 3) throw new TypeError("Failed to fetch");
+      if (parte === 1) throw Object.assign(new Error("Ședința a fost deja încheiată."), { status: 409 });
+    },
+  });
+  await s.motor.urcaRamase([
+    { r: 1, parte: 0, start_ms: 60_000, bucata: new Blob(["a"]), fila: "A" },
+    { r: 1, parte: 1, start_ms: 60_000, bucata: new Blob(["b"]), fila: "A" },
+  ]);
+  assert.equal(incercari, 4);
+  assert.deepEqual(s.urcate, ["r1-0@A"]);
+  assert.deepEqual(s.incarcari, [true, false]);
+  assert.deepEqual(s.pierdute, [90_000]);
+  assert.deepEqual(s.sterse, ["r1-0", "r1-1"]);
+  assert.deepEqual(s.ramase, [2, 1, 0]);
+});
+
+test("O bucată rămasă găsită de două ori (la deschidere, apoi la reluare sau la finalizare) urcă o singură dată", async () => {
+  const s = scena();
+  const a = { r: 1, parte: 0, start_ms: 0, bucata: new Blob(["a"]), fila: "A" };
+  const b = { r: 1, parte: 1, start_ms: 0, bucata: new Blob(["b"]), fila: "A" };
+  void s.motor.urcaRamase([a]);
+  await s.motor.urcaRamase([a, b]);
+  await s.motor.urcaRamase([a, b]);
+  assert.deepEqual(s.urcate, ["r1-0@A", "r1-1@A"]);
+  assert.deepEqual(s.ramase, [1, 2, 1, 0], "pagina vede câte mai sunt de urcat, din toate citirile");
+});
+
+test("Fără bucăți rămase, pagina nu află nimic", async () => {
+  const s = scena();
+  await s.motor.urcaRamase([]);
+  assert.deepEqual(s.ramase, []);
 });
 
 test("Schimbarea limbii ajunge la flux și la firele invitaților; o pornire ulterioară o folosește", async () => {
