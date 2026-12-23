@@ -253,3 +253,46 @@ test("Recunoașterea: replica se închide la pauză, după „<fin>”; la oprir
   await gata;
   assert.deepEqual(apeluri, ["opreste", "token V1 1000-1300", "inchide"], "replica de la oprire intră în bancă");
 });
+
+test("Fără rețea, transcrierea nu renunță: se reconectează singură când revine conexiunea, oricât ar fi lipsit", async (t) => {
+  WsFals.toate = [];
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const stari: string[] = [];
+  let faraRetea = false;
+  const f = new FluxTranscriere({
+    cheie: async () => {
+      if (faraRetea) throw new TypeError("Failed to fetch");
+      return CHEIE;
+    },
+    timp: () => 0,
+    codNou: () => "V1",
+    onToken: () => {},
+    onTraducere: () => {},
+    onProvizoriu: () => {},
+    onStare: (s) => stari.push(s),
+  });
+  t.after(() => {
+    for (const w of WsFals.toate) w.close();
+    return f.opreste();
+  });
+  await f.porneste({});
+  await liniste();
+  assert.equal(stari.at(-1), "live");
+  // rețeaua cade: conexiunea se închide, iar cheia nu mai vine; trec 3 minute
+  faraRetea = true;
+  WsFals.toate[0].close();
+  for (let s = 0; s < 180; s++) {
+    t.mock.timers.tick(1000);
+    await liniste();
+  }
+  assert.ok(!stari.includes("eroare"), `fără rețea fluxul așteaptă, nu cade în „eroare” (${stari.join(" ")})`);
+  assert.equal(stari.at(-1), "reconectare");
+  // rețeaua revine: în cel mult 10 s, o conexiune nouă și „live”
+  faraRetea = false;
+  for (let s = 0; s < 10; s++) {
+    t.mock.timers.tick(1000);
+    await liniste();
+  }
+  assert.equal(stari.at(-1), "live");
+  assert.equal(WsFals.toate.filter((w) => w.readyState === WsFals.OPEN).length, 1);
+});

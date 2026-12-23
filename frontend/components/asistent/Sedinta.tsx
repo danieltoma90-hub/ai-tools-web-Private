@@ -119,6 +119,8 @@ export default function Sedinta(p: Props) {
   const [focus, setFocus] = useState<number | null>(null);
   const [evidentiat, setEvidentiat] = useState<string | null>(null);
   const [server, setServer] = useState("");
+  /** Înregistrarea nu poate urca acum (fără rețea): bucățile așteaptă în pagină. */
+  const [incarcareBlocata, setIncarcareBlocata] = useState(false);
   const [niveluri, setNiveluri] = useState({ mic: 0, online: 0 });
   const [surseActive, setSurseActive] = useState(p.rezultatCaptura ?? { microfon: false, online: false, avertizari: [] });
   const [incheiere, setIncheiere] = useState("");
@@ -279,6 +281,7 @@ export default function Sedinta(p: Props) {
           fluxuriInvitati: setFluxuriInvitati,
           eveniment: (tip) => laEveniment.current(tip),
           bucataPierduta: (ms) => setAvertizari((a) => [...a, `O bucată din înregistrare (${hms(ms)}) nu s-a încărcat.`]),
+          incarcare: setIncarcareBlocata,
           eroare: (mesaj) => setStareFlux({ stare: "eroare", mesaj }),
         },
       },
@@ -1174,6 +1177,12 @@ export default function Sedinta(p: Props) {
       )}
       {stareFlux.stare === "oprit" && stareFlux.mesaj && <Mesaj ton="ok">{stareFlux.mesaj} Apasă „Finalizează ședința” pentru minută.</Mesaj>}
       {server && <Mesaj ton="atentie">Serverul nu răspunde ({server}). Transcrierea continuă; frazele se trimit când revine.</Mesaj>}
+      {incarcareBlocata && (
+        <Mesaj ton="atentie">
+          Înregistrarea nu poate urca acum (fără conexiune). Bucățile rămân în pagină și urcă singure când revine internetul: nu
+          închide pagina până atunci.
+        </Mesaj>
+      )}
       {avertizari.map((a, i) => (
         <Mesaj key={i} ton="atentie">
           {a}

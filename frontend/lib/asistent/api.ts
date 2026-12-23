@@ -28,6 +28,17 @@ const B = "/api/proxy/asistent-minuta";
  *  filă să înregistreze (vezi lib/asistent/fila.ts). */
 const cuFila = (cale: string) => `${cale}${cale.includes("?") ? "&" : "?"}motor=${encodeURIComponent(idFila())}`;
 
+/** O cerere respinsă de server, cu codul HTTP: motorul ședinței deosebește un refuz (4xx) de o cădere de
+ *  rețea sau de un server căzut, pe care le reîncearcă până trec. */
+export class EroareServer extends Error {
+  constructor(
+    mesaj: string,
+    readonly status: number
+  ) {
+    super(mesaj);
+  }
+}
+
 async function cere<T>(cale: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${B}${cale}`, init);
   if (!res.ok) {
@@ -49,7 +60,7 @@ async function cere<T>(cale: string, init?: RequestInit): Promise<T> {
     } catch {
       // corp necitibil
     }
-    throw new Error(detaliu);
+    throw new EroareServer(detaliu, res.status);
   }
   return (await res.json()) as T;
 }
@@ -67,7 +78,7 @@ export async function urca(semnat: Semnat, corp: Blob, tip?: string): Promise<vo
     headers: { "Content-Type": tip || corp.type || "application/octet-stream" },
     body: corp,
   });
-  if (!res.ok) throw new Error(`Încărcarea în storage a eșuat (cod ${res.status}). Reîncearcă.`);
+  if (!res.ok) throw new EroareServer(`Încărcarea în storage a eșuat (cod ${res.status}). Reîncearcă.`, res.status);
 }
 
 export async function asteaptaJob<T extends JobStatus>(

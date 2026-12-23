@@ -4,8 +4,8 @@
 //    pornește cu câteva secunde înainte să se închidă cel vechi, pe același sunet;
 //  - în acele secunde, vorbitorii noului flux se leagă de codurile vechi (V1, V2…) după cine
 //    vorbea în același timp; ce nu se leagă primește cod nou (în listă apare „Unește cu Vn”);
-//  - la o cădere de rețea sau la limita de 300 de minute, fluxul se redeschide singur, iar
-//    ultimele secunde se retrimit dintr-un tampon, ca să nu rămână goluri;
+//  - la o cădere de rețea sau la limita de 300 de minute, fluxul se redeschide singur, oricât ar
+//    lipsi conexiunea, iar ultimele secunde se retrimit dintr-un tampon, ca să nu rămână goluri;
 //  - la pauză nu se trimite sunet, doar „keepalive”; vorbirea rămasă provizorie se încheie întâi
 //    cu „finalize”, ca fraza din clipa pauzei să vină întreagă;
 //  - recunoașterea vorbitorilor (opțională, recunoastere.ts) primește sunetul, tokenii finali și
@@ -295,12 +295,14 @@ export class FluxTranscriere {
     return ancora ? ancora[1] + (streamMs - ancora[0]) : streamMs;
   }
 
-  private async conecteaza(reluareDe: number, acceptaDe: number): Promise<void> {
+  /** La o reconectare (`recuperare`), o cheie care nu vine (fără rețea) nu e o eroare: fluxul rămâne
+   *  „reconectare” și se reîncearcă. */
+  private async conecteaza(reluareDe: number, acceptaDe: number, recuperare = false): Promise<void> {
     let cheie: CheieSoniox;
     try {
       cheie = await this.opt.cheie();
     } catch (e) {
-      this.opt.onStare("eroare", e instanceof Error ? e.message : "Cheia de transcriere nu a putut fi obținută.");
+      if (!recuperare) this.opt.onStare("eroare", e instanceof Error ? e.message : "Cheia de transcriere nu a putut fi obținută.");
       throw e;
     }
     this.model = cheie.model;
@@ -387,18 +389,17 @@ export class FluxTranscriere {
     };
   }
 
+  /** Fără rețea (sau cu Soniox căzut) nu se renunță: se reîncearcă până revine conexiunea, la cel
+   *  mult 10 s, cât fluxul nu e oprit. Înregistrarea merge între timp, iar transcrierea finală o
+   *  acoperă și pe porțiunea fără transcriere live. */
   private recupereaza() {
     if (this.oprit || this.primar()) return;
     this.incercari += 1;
-    if (this.incercari > 6) {
-      this.opt.onStare("eroare", "Transcrierea s-a întrerupt și nu se reconectează. Verifică rețeaua și apasă „Reia”.");
-      return;
-    }
     this.opt.onStare("reconectare");
     const de = Math.max(0, this.ultimFinalMs - 5000);
-    const asteapta = Math.min(8000, 500 * 2 ** (this.incercari - 1));
+    const asteapta = Math.min(10_000, 500 * 2 ** Math.min(this.incercari - 1, 5));
     setTimeout(() => {
-      if (!this.oprit && !this.primar()) void this.conecteaza(de, this.ultimFinalMs).catch(() => this.recupereaza());
+      if (!this.oprit && !this.primar()) void this.conecteaza(de, this.ultimFinalMs, true).catch(() => this.recupereaza());
     }, asteapta);
   }
 

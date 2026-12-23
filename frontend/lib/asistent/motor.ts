@@ -24,7 +24,17 @@ const BUCATA_MS = 30_000;
 const PCM_MS = 100;
 /** 2 ore de Opus la ~32 kbit/s ≈ 29 MB: sub 50 MB pe fișier și sub 300 de minute la Soniox. */
 export const ROTIRE_MS = 2 * 60 * 60 * 1000;
+/** De câte ori se încearcă o bucată refuzată de server; o cădere de rețea se reîncearcă până trece. */
 const INCERCARI_INCARCARE = 4;
+/** Cel mai lung răgaz între două încercări: când revine conexiunea, bucățile urcă în cel mult atât. */
+const RAGAZ_INCARCARE_MAX_MS = 10_000;
+
+/** Serverul a refuzat cererea (4xx, în afară de 408 și 429): reîncercarea n-o mai schimbă. O cădere de
+ *  rețea (fără cod) sau un server căzut (5xx) trec când revine conexiunea. */
+function refuzata(e: unknown): boolean {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
 
 export interface CapturaMotor {
   porneste(opt: { microfon: boolean; online: boolean }): Promise<RezultatCaptare>;
@@ -123,8 +133,11 @@ export type Anunturi = {
   invitati: (lista: Invitat[]) => void;
   fluxuriInvitati: (lista: FluxInvitati[]) => void;
   eveniment: (tip: "pauza" | "reluare") => void;
-  /** O bucată din înregistrare n-a urcat nici după reîncercări (ora ei din ședință). */
+  /** O bucată din înregistrare a fost refuzată de server și după reîncercări (ora ei din ședință). */
   bucataPierduta: (ms: number) => void;
+  /** Înregistrarea nu poate urca acum (fără rețea sau cu serverul căzut): `true` la prima bucată care
+   *  așteaptă, `false` când a urcat; bucățile rămân în pagină și urcă singure când revine conexiunea. */
+  incarcare: (blocata: boolean) => void;
   eroare: (mesaj: string) => void;
 };
 
@@ -586,15 +599,30 @@ export class MotorSedinta {
       rulare.bucati.push(bucata);
       const parte = rulare.parte++;
       this.upload = this.upload.then(async () => {
-        for (let incercare = 0; incercare < INCERCARI_INCARCARE; incercare++) {
+        // fără rețea, bucata stă în pagină și se reîncearcă până urcă (bucățile de după așteaptă după
+        // ea, în ordine); doar o bucată refuzată de server se abandonează, ca oprirea să nu aștepte la
+        // nesfârșit
+        let refuzuri = 0;
+        let blocata = false;
+        for (let incercare = 0; ; incercare++) {
           try {
             await this.d.incarcaBucata(rulare.r, parte, bucata, rulare.start);
+            if (blocata) this.d.la.incarcare(false);
             return;
-          } catch {
-            await this.asteapta(2000 * (incercare + 1));
+          } catch (e) {
+            if (refuzata(e)) {
+              if (++refuzuri >= INCERCARI_INCARCARE) {
+                if (blocata) this.d.la.incarcare(false);
+                this.d.la.bucataPierduta(rulare.start + parte * BUCATA_MS);
+                return;
+              }
+            } else if (!blocata) {
+              blocata = true;
+              this.d.la.incarcare(true);
+            }
+            await this.asteapta(Math.min(RAGAZ_INCARCARE_MAX_MS, 2000 * (incercare + 1)));
           }
         }
-        this.d.la.bucataPierduta(rulare.start + parte * BUCATA_MS);
       });
     });
     // o rulare nouă își are propriul ceas de 2 ore: o rotire cerută înainte (de exemplu în pauză) nu

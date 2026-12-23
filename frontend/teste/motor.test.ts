@@ -195,6 +195,7 @@ function scena(o: Optiuni = {}) {
   const evenimente: string[] = [];
   const erori: string[] = [];
   const pierdute: number[] = [];
+  const incarcari: boolean[] = [];
   const stari: string[] = [];
   const rotiri: (() => void)[] = [];
   const chei: Amanat<CheieSoniox>[] = [];
@@ -257,6 +258,7 @@ function scena(o: Optiuni = {}) {
       fluxuriInvitati: () => {},
       eveniment: (t) => evenimente.push(t),
       bucataPierduta: (ms) => pierdute.push(ms),
+      incarcare: (blocata) => incarcari.push(blocata),
       eroare: (m) => erori.push(m),
     },
     acum: () => ceas,
@@ -291,6 +293,7 @@ function scena(o: Optiuni = {}) {
     evenimente,
     erori,
     pierdute,
+    incarcari,
     stari,
     rotiri,
     chei,
@@ -607,13 +610,13 @@ test("Rotirea de 2 ore: înregistrare nouă; în pauză nu pornește nimic, iar 
   assert.equal(s.captura.inregistrari, 3, "o singură rulare după Reia");
 });
 
-test("Bucățile înregistrării urcă pe rând; una care nu urcă nici după 4 încercări se anunță", async () => {
+test("Bucățile înregistrării urcă pe rând; una refuzată de server (de exemplu 409) se anunță după 4 încercări", async () => {
   let incercari = 0;
   const s = scena({
     incarcare: async (_r, parte) => {
       if (parte === 1) {
         incercari++;
-        throw new Error("rețea");
+        throw Object.assign(new Error("Ședința nu e pornită."), { status: 409 });
       }
     },
   });
@@ -625,6 +628,26 @@ test("Bucățile înregistrării urcă pe rând; una care nu urcă nici după 4 
   assert.equal(incercari, 4);
   assert.deepEqual(s.pierdute, [30_000]);
   assert.equal(s.motor.bucatiLocale(1)?.length, 3);
+});
+
+test("O bucată care nu urcă din lipsă de rețea (sau cu serverul căzut) se reîncearcă până urcă: nu se pierde", async () => {
+  let incercari = 0;
+  const s = scena({
+    incarcare: async (_r, parte) => {
+      if (parte !== 1) return;
+      incercari++;
+      if (incercari <= 8) throw new TypeError("Failed to fetch");
+      if (incercari <= 12) throw Object.assign(new Error("Eroare server (502)"), { status: 502 });
+    },
+  });
+  await s.motor.porneste({ captura: s.captura });
+  s.captura.bucata();
+  s.captura.bucata();
+  s.captura.bucata();
+  await s.motor.asteaptaIncarcarea();
+  assert.equal(incercari, 13, "a urcat la a 13-a încercare");
+  assert.deepEqual(s.pierdute, [], "nicio bucată anunțată pierdută");
+  assert.deepEqual(s.incarcari, [true, false], "pagina află că înregistrarea așteaptă conexiunea, apoi că a urcat");
 });
 
 test("Schimbarea limbii ajunge la flux și la firele invitaților; o pornire ulterioară o folosește", async () => {
